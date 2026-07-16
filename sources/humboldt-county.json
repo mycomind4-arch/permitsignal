@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "reviewed_on": "2026-07-16",
+  "sources": [
+    {
+      "id": "humboldt-bid-opportunities",
+      "name": "Humboldt County Bid Opportunities",
+      "jurisdiction": "Humboldt County, California",
+      "source_type": "bids",
+      "urls": ["https://humboldtgov.org/Bids.aspx"],
+      "keywords": [
+        "request for proposal", "request for qualifications", "invitation to bid",
+        "sealed proposals", "public works", "construction", "design engineering",
+        "environmental services", "bid title", "closes"
+      ],
+      "active": true,
+      "max_pages": 20
+    },
+    {
+      "id": "humboldt-planning-commission",
+      "name": "Humboldt County Planning Commission",
+      "jurisdiction": "Humboldt County, California",
+      "source_type": "planning",
+      "urls": [
+        "https://humboldtgov.org/194/Planning-Commission",
+        "https://humboldtgov.org/AgendaCenter"
+      ],
+      "keywords": [
+        "planning commission", "public hearing", "staff report", "design review",
+        "conditional use permit", "subdivision", "multifamily", "mixed-use",
+        "residential units", "commercial development"
+      ],
+      "active": true,
+      "max_pages": 25
+    },
+    {
+      "id": "humboldt-permitting",
+      "name": "Humboldt County Permitting",
+      "jurisdiction": "Humboldt County, California",
+      "source_type": "permits",
+      "urls": ["https://humboldtgov.org/3159/Permitting"],
+      "keywords": [
+        "building permit", "planning permit", "permit issued", "project",
+        "development", "contractor", "square feet", "units"
+      ],
+      "active": true,
+      "max_pages": 10
+    }
+  ]
+}
+

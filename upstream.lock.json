@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "resolved_at": "2026-07-16",
+  "dependencies": [
+    {
+      "name": "Crawl4AI",
+      "repository": "https://github.com/unclecode/crawl4ai",
+      "commit": "7e801521428ee12509994d39151006f64055ebe3",
+      "license": "Apache-2.0",
+      "role": "web crawling and page normalization"
+    },
+    {
+      "name": "Docling",
+      "repository": "https://github.com/docling-project/docling",
+      "commit": "e548307e8d32bb197c787b1f2998a87bafbc743b",
+      "license": "MIT",
+      "role": "document conversion and layout-aware parsing"
+    },
+    {
+      "name": "PaddleOCR",
+      "repository": "https://github.com/PaddlePaddle/PaddleOCR",
+      "commit": "211989f046cc1878460f9e65574690c00a127a1a",
+      "license": "Apache-2.0",
+      "role": "OCR for scanned public documents"
+    }
+  ]
+}
+

@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.46.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "permitsignal"
+version = "0.2.0"
+description = "Evidence-linked local permit, planning, and public opportunity intelligence"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "beautifulsoup4==4.13.4",
+  "fastapi==0.116.1",
+  "httpx==0.28.1",
+  "pydantic==2.11.7",
+  "pypdf==6.0.0",
+  "uvicorn[standard]==0.35.0"
+]
+
+[project.optional-dependencies]
+engines = [
+  "crawl4ai @ git+https://github.com/unclecode/crawl4ai.git@7e801521428ee12509994d39151006f64055ebe3",
+  "docling @ git+https://github.com/docling-project/docling.git@e548307e8d32bb197c787b1f2998a87bafbc743b",
+  "paddleocr @ git+https://github.com/PaddlePaddle/PaddleOCR.git@211989f046cc1878460f9e65574690c00a127a1a"
+]
+dev = [
+  "pytest==8.4.1",
+  "pytest-asyncio==1.1.0",
+  "ruff==0.12.7"
+]
+
+[project.scripts]
+permitsignal = "permitsignal.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = [".deps", ".venv"]

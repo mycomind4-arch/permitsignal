@@ -1,0 +1,23 @@
+services:
+  api:
+    build:
+      context: .
+      args:
+        INSTALL_FULL_ENGINES: ${INSTALL_FULL_ENGINES:-false}
+    environment:
+      PERMITSIGNAL_ENV: ${PERMITSIGNAL_ENV:-development}
+      PERMITSIGNAL_DATABASE_PATH: /data/permitsignal.db
+      PERMITSIGNAL_API_KEY: ${PERMITSIGNAL_API_KEY:-}
+      PERMITSIGNAL_REQUEST_TIMEOUT_SECONDS: ${PERMITSIGNAL_REQUEST_TIMEOUT_SECONDS:-30}
+      PERMITSIGNAL_USER_AGENT: ${PERMITSIGNAL_USER_AGENT:-PermitSignal/0.2}
+      PERMITSIGNAL_MAX_PAGES_PER_RUN: ${PERMITSIGNAL_MAX_PAGES_PER_RUN:-25}
+      PERMITSIGNAL_MAX_DOWNLOAD_BYTES: ${PERMITSIGNAL_MAX_DOWNLOAD_BYTES:-26214400}
+    ports:
+      - "8000:8000"
+    volumes:
+      - permitsignal_data:/data
+    restart: unless-stopped
+
+volumes:
+  permitsignal_data:
+
