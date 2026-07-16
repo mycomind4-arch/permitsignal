@@ -1,0 +1,86 @@
+name: Controlled Humboldt live run
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/controlled-live-run.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-crawl:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.head_ref == 'agent/controlled-humboldt-live-run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PERMITSIGNAL_ENV: development
+      PERMITSIGNAL_DATABASE_PATH: artifacts/permitsignal.db
+      PERMITSIGNAL_MAX_PAGES_PER_RUN: "25"
+      PERMITSIGNAL_REQUEST_TIMEOUT_SECONDS: "30"
+      PERMITSIGNAL_USER_AGENT: "PermitSignal controlled validation/0.2 (+https://github.com/mycomind4-arch/permitsignal)"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install application and test dependencies
+        run: python -m pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Test
+        run: pytest -q
+
+      - name: Prepare evidence directory
+        run: mkdir -p artifacts
+
+      - name: Run reviewed Humboldt sources
+        id: crawl
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          permitsignal run-sources --manifest sources/humboldt-county.json \
+            | tee artifacts/run-summary.jsonl
+
+      - name: Export opportunities
+        if: always()
+        run: |
+          permitsignal export-opportunities \
+            --json artifacts/opportunities.json \
+            --csv artifacts/opportunities.csv
+
+      - name: Record evidence checksums
+        if: always()
+        run: |
+          cd artifacts
+          sha256sum permitsignal.db opportunities.json opportunities.csv run-summary.jsonl \
+            > SHA256SUMS
+
+      - name: Upload controlled-run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: permitsignal-humboldt-controlled-run
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Report crawl outcome
+        if: always()
+        run: |
+          if [ "${{ steps.crawl.outcome }}" != "success" ]; then
+            echo "The crawl was partial. Review run-summary.jsonl in the evidence artifact."
+          fi
+

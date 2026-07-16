@@ -43,6 +43,13 @@ docker compose run --rm api permitsignal run-sources \
   --manifest sources/humboldt-county.json
 ```
 
+Export the resulting opportunity inventory:
+
+```bash
+docker compose run --rm api permitsignal export-opportunities \
+  --json /data/opportunities.json --csv /data/opportunities.csv
+```
+
 Inspect results:
 
 ```bash
@@ -75,4 +82,8 @@ risk.
 Do not expand nationally yet. Run the Humboldt sources, review the first 25 results, and recruit
 three local users in one high-value segment. The product earns the next build only after users
 confirm that the alerts are earlier or easier to act on than their current process.
+
+The `Controlled Humboldt live run` GitHub workflow provides an approval-friendly validation path.
+It has no schedule: it tests the application, runs only the reviewed source manifest, exports the
+results, and retains the database plus checksums as a short-lived workflow artifact.
 

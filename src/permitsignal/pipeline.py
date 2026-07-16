@@ -11,6 +11,19 @@ from .store import Store
 
 
 RELEVANT_DOCUMENT_SUFFIXES = (".pdf", ".doc", ".docx", ".xls", ".xlsx")
+RELEVANT_LINK_TOKENS = (
+    "agenda", "bid", "documentcenter", "permit", "planning", "proposal", "rfp", "rfq",
+)
+
+
+def is_relevant_link(url: str, keywords: list[str]) -> bool:
+    lowered = url.lower()
+    path = urlparse(url).path.lower()
+    return (
+        path.endswith(RELEVANT_DOCUMENT_SUFFIXES)
+        or any(token in lowered for token in RELEVANT_LINK_TOKENS)
+        or any(keyword in lowered for keyword in keywords)
+    )
 
 
 class IngestionPipeline:
@@ -54,10 +67,7 @@ class IngestionPipeline:
                         opportunities.append(await self.store.save_opportunity(opportunity))
 
                 for raw_link in document.discovered_links:
-                    path = urlparse(raw_link).path.lower()
-                    is_document = path.endswith(RELEVANT_DOCUMENT_SUFFIXES)
-                    looks_relevant = any(keyword in raw_link.lower() for keyword in source.keywords)
-                    if not (is_document or looks_relevant):
+                    if not is_relevant_link(raw_link, source.keywords):
                         continue
                     try:
                         link = validate_discovered_link(document.url, raw_link, hosts)
@@ -80,4 +90,3 @@ class IngestionPipeline:
             opportunities=results,
             errors=errors,
         )
-
