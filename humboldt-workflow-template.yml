@@ -1,0 +1,83 @@
+# Move this file to .github/workflows/humboldt-live-run.yml to activate it
+name: Humboldt Live-Run Evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force re-process unchanged documents"
+        type: boolean
+        default: false
+
+jobs:
+  humboldt-run:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PermitSignal
+        run: pip install .
+
+      - name: Run Humboldt County sources
+        run: |
+          python -m permitsignal.cli run-sources \
+            --manifest sources/humboldt-county.json \
+            ${{ inputs.force && '--force' || '' }} \
+            --json 2>&1 || true
+
+      - name: Export results as JSON and CSV
+        run: |
+          mkdir -p evidence
+          python -c "
+          import asyncio, json, csv
+          from permitsignal.config import get_settings
+          from permitsignal.store import Store
+
+          async def main():
+              settings = get_settings()
+              store = Store(settings.database_path)
+              await store.initialize()
+              opps = await store.list_opportunities(limit=500)
+              runs = await store.list_runs(limit=50)
+
+              with open('evidence/opportunities.json', 'w') as f:
+                  json.dump(opps, f, indent=2)
+              with open('evidence/runs.json', 'w') as f:
+                  json.dump(runs, f, indent=2)
+
+              fields = [
+                  'id','jurisdiction','signal_type','title','project_name','address',
+                  'applicant','developer','architect','contractor','project_value','units',
+                  'square_feet','deadline','phase','confidence','evidence_url','last_seen_at'
+              ]
+              with open('evidence/opportunities.csv', 'w', newline='') as f:
+                  writer = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
+                  writer.writeheader()
+                  writer.writerows(opps)
+
+              print(f'Exported {len(opps)} opportunities and {len(runs)} runs')
+
+          asyncio.run(main())
+          "
+
+      - name: Upload evidence artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: humboldt-evidence
+          path: evidence/
+          retention-days: 30
+
+      - name: Commit evidence to evidence branch
+        run: |
+          git config user.email "actions@github.com"
+          git config user.name "github-actions[bot]"
+          git checkout -b evidence/humboldt-${{ github.run_id }} || git checkout evidence/humboldt-${{ github.run_id }}
+          git add evidence/
+          git commit -m "Humboldt live-run evidence (run #${{ github.run_id }})" || echo "No changes"
+          git push origin evidence/humboldt-${{ github.run_id }}
