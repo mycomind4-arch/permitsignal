@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PermitSignal — Local Permit & Bid Intelligence</title>
+  <meta name="description" content="Evidence-linked local permit, planning, and public opportunity intelligence for contractors, developers, and suppliers.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23111'/><text y='72' x='50' font-size='60' text-anchor='middle' fill='%234f9'>⌖</text></svg>">
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-hover: #1c2330;
+      --border: #30363d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #4f9d6b;
+      --accent-hover: #3d8559;
+      --accent-light: rgba(79, 157, 107, 0.12);
+      --warning: #d29922;
+      --error: #f85149;
+      --blue: #58a6ff;
+      --radius: 10px;
+      --sidebar-width: 240px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Layout */
+    .app { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: var(--sidebar-width);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      z-index: 100;
+      transition: transform 0.3s;
+    }
+    .main {
+      flex: 1;
+      margin-left: var(--sidebar-width);
+      padding: 32px 40px;
+      max-width: calc(100vw - var(--sidebar-width));
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar-logo {
+      padding: 24px 20px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sidebar-logo-icon {
+      width: 36px; height: 36px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; color: white; font-weight: bold;
+    }
+    .sidebar-logo-text { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+    .sidebar-logo-text small { display: block; font-size: 10px; color: var(--text-muted); font-weight: 400; letter-spacing: 0.5px; text-transform: uppercase; }
+
+    .sidebar-nav { flex: 1; padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px; font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+    }
+    .nav-item:hover { background: var(--surface-hover); color: var(--text); }
+    .nav-item.active { background: var(--accent-light); color: var(--accent); }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    .sidebar-footer { padding: 16px 20px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
+    .sidebar-footer a { color: var(--accent); text-decoration: none; }
+
+    /* Pages */
+    .page { display: none; }
+    .page.active { display: block; }
+    .page-header { margin-bottom: 28px; }
+    .page-title { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 6px; }
+    .page-subtitle { color: var(--text-muted); font-size: 15px; }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+
+    /* Stat cards */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      transition: border-color 0.2s;
+    }
+    .stat-card:hover { border-color: var(--accent); }
+    .stat-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 8px; }
+    .stat-value { font-size: 36px; font-weight: 700; letter-spacing: -1px; }
+    .stat-card.accent .stat-value { color: var(--accent); }
+
+    /* Table */
+    .table-container { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .table-toolbar { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .table-search { flex: 1; min-width: 200px; position: relative; }
+    .table-search input {
+      width: 100%; padding: 8px 12px 8px 36px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text); font-size: 14px; outline: none;
+      transition: border-color 0.15s;
+    }
+    .table-search input:focus { border-color: var(--accent); }
+    .table-search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-muted); }
+
+    select.filter-select {
+      padding: 8px 30px 8px 12px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text); font-size: 14px; outline: none;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%238b949e'%3E%3Cpath d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      cursor: pointer;
+    }
+    select.filter-select:focus { border-color: var(--accent); }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 14px; font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-ghost { background: var(--bg); border-color: var(--border); color: var(--text); }
+    .btn-ghost:hover { border-color: var(--accent); }
+    .btn-sm { padding: 6px 12px; font-size: 13px; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; padding: 12px 20px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+    td { padding: 14px 20px; border-bottom: 1px solid var(--border); font-size: 14px; }
+    tr:hover td { background: var(--surface-hover); }
+    tr:last-child td { border-bottom: none; }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .badge-permit { background: rgba(88, 166, 255, 0.15); color: var(--blue); }
+    .badge-bid { background: rgba(79, 157, 107, 0.15); color: var(--accent); }
+    .badge-planning { background: rgba(187, 128, 9, 0.15); color: var(--warning); }
+    .badge-zoning { background: rgba(137, 87, 229, 0.15); color: #a371f7; }
+    .badge-development { background: rgba(210, 153, 34, 0.15); color: var(--warning); }
+    .badge-license { background: rgba(63, 185, 80, 0.15); color: #3fb950; }
+    .badge-property_transfer { background: rgba(219, 171, 107, 0.15); color: #dbab6b; }
+    .badge-business_filing { background: rgba(248, 81, 73, 0.15); color: var(--error); }
+    .badge-other { background: rgba(139, 148, 158, 0.15); color: var(--text-muted); }
+    .badge-new { background: rgba(79, 157, 107, 0.15); color: var(--accent); }
+    .badge-updated { background: rgba(210, 153, 34, 0.15); color: var(--warning); }
+    .badge-unchanged { background: rgba(139, 148, 158, 0.1); color: var(--text-muted); }
+
+    /* Confidence bar */
+    .confidence { display: flex; align-items: center; gap: 8px; }
+    .confidence-bar { width: 50px; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .confidence-bar-fill { height: 100%; border-radius: 3px; }
+    .confidence-bar-fill.high { background: var(--accent); }
+    .confidence-bar-fill.mid { background: var(--warning); }
+    .confidence-bar-fill.low { background: var(--error); }
+    .confidence-value { font-size: 12px; color: var(--text-muted); }
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 200;
+      align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 700px; width: 100%;
+      max-height: 85vh; overflow-y: auto;
+      padding: 28px 32px;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
+    .modal-title { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    .modal-close { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 22px; padding: 4px; line-height: 1; }
+    .modal-close:hover { color: var(--text); }
+
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+    .detail-item label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 4px; }
+    .detail-item value { font-size: 14px; }
+    .detail-full { grid-column: 1 / -1; }
+    .detail-excerpt {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      font-size: 13px;
+      color: var(--text-muted);
+      max-height: 200px;
+      overflow-y: auto;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .detail-link { color: var(--accent); text-decoration: none; font-size: 13px; word-break: break-all; }
+    .detail-link:hover { text-decoration: underline; }
+
+    /* Source cards */
+    .sources-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .source-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+    .source-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+    .source-name { font-size: 16px; font-weight: 600; margin-bottom: 2px; }
+    .source-jurisdiction { font-size: 13px; color: var(--text-muted); }
+    .source-urls { margin-top: 12px; }
+    .source-urls a { display: block; color: var(--blue); font-size: 12px; text-decoration: none; word-break: break-all; margin-bottom: 4px; }
+    .source-urls a:hover { text-decoration: underline; }
+    .source-keywords { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
+    .source-keyword { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; font-size: 11px; color: var(--text-muted); }
+
+    /* Runs */
+    .run-status { display: flex; align-items: center; gap: 8px; }
+    .run-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .run-dot.complete { background: var(--accent); }
+    .run-dot.running { background: var(--warning); animation: pulse 1.5s infinite; }
+    .run-dot.error { background: var(--error); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    /* Empty state */
+    .empty-state { text-align: center; padding: 60px 20px; }
+    .empty-state-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
+    .empty-state-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+    .empty-state-text { color: var(--text-muted); font-size: 14px; max-width: 400px; margin: 0 auto; }
+
+    /* Loading */
+    .loading { text-align: center; padding: 40px; color: var(--text-muted); }
+    .spinner { width: 28px; height: 28px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* API key banner */
+    .api-key-banner {
+      display: none;
+      background: rgba(210, 153, 34, 0.1);
+      border: 1px solid var(--warning);
+      border-radius: var(--radius);
+      padding: 14px 20px;
+      margin-bottom: 24px;
+      font-size: 14px;
+      align-items: center;
+      gap: 12px;
+    }
+    .api-key-banner.show { display: flex; }
+    .api-key-banner input {
+      flex: 1;
+      padding: 6px 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text); font-size: 13px; outline: none;
+    }
+    .api-key-banner input:focus { border-color: var(--warning); }
+
+    /* Ingest form */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+    .form-field { display: flex; flex-direction: column; gap: 6px; }
+    .form-field label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); }
+    .form-field input, .form-field textarea, .form-field select {
+      padding: 10px 12px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text); font-size: 14px; outline: none;
+      font-family: inherit;
+      transition: border-color 0.15s;
+    }
+    .form-field input:focus, .form-field textarea:focus, .form-field select:focus { border-color: var(--accent); }
+    .form-field textarea { resize: vertical; min-height: 80px; }
+    .form-full { grid-column: 1 / -1; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 24px; right: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 20px;
+      font-size: 14px;
+      z-index: 300;
+      transform: translateY(100px); opacity: 0;
+      transition: all 0.3s;
+      max-width: 400px;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { border-color: var(--accent); }
+    .toast.error { border-color: var(--error); }
+
+    /* Type breakdown */
+    .type-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+    .type-bar-segment { transition: all 0.2s; }
+    .type-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; }
+    .type-legend-item { display: flex; align-items: center; gap: 6px; }
+    .type-legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .main { margin-left: 0; padding: 20px; max-width: 100vw; }
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      .detail-grid { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: 1fr; }
+      .mobile-menu { display: flex !important; }
+    }
+    .mobile-menu { display: none; position: fixed; top: 12px; left: 12px; z-index: 101; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--text); cursor: pointer; font-size: 18px; }
+  </style>
+</head>
+<body>
+  <button class="mobile-menu" onclick="document.querySelector('.sidebar').classList.toggle('open')">☰</button>
+
+  <div class="app">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div class="sidebar-logo-icon">⌖</div>
+        <div class="sidebar-logo-text">PermitSignal<small>Local Intelligence</small></div>
+      </div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-page="dashboard" onclick="navigate('dashboard')">
+          <svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 2.75C1 1.784 1.784 1 2.75 1h3.5C7.216 1 8 1.784 8 2.75v3.5A1.75 1.75 0 016.25 8h-3.5A1.75 1.75 0 011 6.25v-3.5zm8 0C9 1.784 9.784 1 10.75 1h3.5C15.216 1 16 1.784 16 2.75v1.5A1.75 1.75 0 0114.25 6h-3.5A1.75 1.75 0 019 4.25v-1.5zm0 5.5C9 7.284 9.784 6.5 10.75 6.5h3.5c.966 0 1.75.784 1.75 1.75v5.5A1.75 1.75 0 0114.25 15.5h-3.5a1.75 1.75 0 01-1.75-1.75v-5.5zM1 9.75C1 8.784 1.784 8 2.75 8h3.5C7.216 8 8 8.784 8 9.75v4.5A1.75 1.75 0 016.25 16h-3.5A1.75 1.75 0 011 14.25v-4.5z"/></svg>
+          Dashboard
+        </button>
+        <button class="nav-item" data-page="opportunities" onclick="navigate('opportunities')">
+          <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 100 16A8 8 0 008 0zM1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0zm4.879-2.773l4.264 2.559a.25.25 0 010 .428l-4.264 2.559A.25.25 0 016 10.559V5.442a.25.25 0 01.379-.215z"/></svg>
+          Opportunities
+        </button>
+        <button class="nav-item" data-page="sources" onclick="navigate('sources')">
+          <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 2.5A2.5 2.5 0 014.5 0h7A2.5 2.5 0 0114 2.5v11A2.5 2.5 0 0111.5 16h-7A2.5 2.5 0 012 13.5v-11zm2.5-.5A1.5 1.5 0 005 3.5v9A1.5 1.5 0 006.5 14h3a1.5 1.5 0 001.5-1.5v-9A1.5 1.5 0 009.5 2h-3z"/><path d="M5 5.5a.5.5 0 01.5-.5h5a.5.5 0 010 1h-5a.5.5 0 01-.5-.5zM5 8a.5.5 0 01.5-.5h5a.5.5 0 010 1h-5A.5.5 0 015 8zm0 2.5a.5.5 0 01.5-.5h3a.5.5 0 010 1h-3a.5.5 0 01-.5-.5z"/></svg>
+          Sources
+        </button>
+        <button class="nav-item" data-page="runs" onclick="navigate('runs')">
+          <svg viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0zM8 0a8 8 0 100 16A8 8 0 008 0zM4.5 8a.5.5 0 01.5-.5h2.5V4.5a.5.5 0 011 0v3a.5.5 0 01-.5.5H5a.5.5 0 01-.5-.5z"/></svg>
+          Run History
+        </button>
+        <button class="nav-item" data-page="ingest" onclick="navigate('ingest')">
+          <svg viewBox="0 0 16 16" fill="currentColor"><path d="M7.5 1.75v4.5a.75.75 0 001.5 0v-4.5a.75.75 0 00-1.5 0zM4.5 8a.75.75 0 01.75-.75h5.5a.75.75 0 010 1.5h-5.5A.75.75 0 014.5 8zm-2.25 3.5a.75.75 0 01.75-.75h10a.75.75 0 010 1.5h-10a.75.75 0 01-.75-.75zm-1 3a.75.75 0 01.75-.75h12a.75.75 0 010 1.5h-12a.75.75 0 01-.75-.75z"/></svg>
+          Run Ingestion
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        v0.2.0 · <a href="https://docs.base44.com" target="_blank">Docs</a>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="main">
+      <div class="api-key-banner" id="apiKeyBanner">
+        <span>⚠</span>
+        <span>API key required. Enter it to access data:</span>
+        <input type="password" id="apiKeyInput" placeholder="Enter API key">
+        <button class="btn btn-primary btn-sm" onclick="saveApiKey()">Save</button>
+      </div>
+
+      <!-- Dashboard Page -->
+      <div class="page active" id="page-dashboard">
+        <div class="page-header">
+          <h1 class="page-title">Dashboard</h1>
+          <p class="page-subtitle">Overview of your local permit and bid intelligence pipeline.</p>
+        </div>
+        <div id="dashboard-content">
+          <div class="loading"><div class="spinner"></div><p style="margin-top:12px">Loading stats…</p></div>
+        </div>
+      </div>
+
+      <!-- Opportunities Page -->
+      <div class="page" id="page-opportunities">
+        <div class="page-header">
+          <h1 class="page-title">Opportunities</h1>
+          <p class="page-subtitle">Evidence-linked commercial opportunities extracted from public sources.</p>
+        </div>
+        <div class="table-container">
+          <div class="table-toolbar">
+            <div class="table-search">
+              <svg viewBox="0 0 16 16" fill="currentColor"><path d="M11.5 7a4.5 4.5 0 10-9 0 4.5 4.5 0 009 0zm-.82 4.74a6 6 0 111.06-1.06l3.04 3.04a.75.75 0 11-1.06 1.06l-3.04-3.04z"/></svg>
+              <input type="text" id="oppSearch" placeholder="Search opportunities…" oninput="renderOpportunities()">
+            </div>
+            <select class="filter-select" id="oppTypeFilter" onchange="renderOpportunities()">
+              <option value="">All types</option>
+              <option value="permit">Permit</option>
+              <option value="bid">Bid</option>
+              <option value="planning">Planning</option>
+              <option value="zoning">Zoning</option>
+              <option value="development">Development</option>
+              <option value="license">License</option>
+              <option value="property_transfer">Property Transfer</option>
+              <option value="business_filing">Business Filing</option>
+              <option value="other">Other</option>
+            </select>
+            <select class="filter-select" id="oppJurisdictionFilter" onchange="renderOpportunities()">
+              <option value="">All jurisdictions</option>
+            </select>
+            <a href="#" class="btn btn-ghost btn-sm" id="csvExportBtn" onclick="exportCSV(event)">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2.75C2 1.784 2.784 1 3.75 1h2.5a.75.75 0 010 1.5h-2.5a.25.25 0 00-.25.25v10.5c0 .138.112.25.25.25h8.5a.25.25 0 00.25-.25v-2.5a.75.75 0 011.5 0v2.5A1.75 1.75 0 0112.25 15h-8.5A1.75 1.75 0 012 13.25V2.75z"/><path d="M8 2.5a.75.75 0 01.75.75v4.94l1.22-1.22a.75.75 0 111.06 1.06l-2.5 2.5a.75.75 0 01-1.06 0l-2.5-2.5a.75.75 0 011.06-1.06l1.22 1.22V3.25A.75.75 0 018 2.5z"/></svg>
+              Export CSV
+            </a>
+          </div>
+          <div id="opportunities-table">
+            <div class="loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sources Page -->
+      <div class="page" id="page-sources">
+        <div class="page-header">
+          <h1 class="page-title">Sources</h1>
+          <p class="page-subtitle">Configured public data sources being monitored.</p>
+        </div>
+        <div id="sources-content">
+          <div class="loading"><div class="spinner"></div></div>
+        </div>
+      </div>
+
+      <!-- Runs Page -->
+      <div class="page" id="page-runs">
+        <div class="page-header">
+          <h1 class="page-title">Run History</h1>
+          <p class="page-subtitle">Ingestion runs and their results.</p>
+        </div>
+        <div class="table-container">
+          <div id="runs-table">
+            <div class="loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ingest Page -->
+      <div class="page" id="page-ingest">
+        <div class="page-header">
+          <h1 class="page-title">Run Ingestion</h1>
+          <p class="page-subtitle">Trigger a new crawl and extraction for a specific source.</p>
+        </div>
+        <div class="card" style="max-width: 700px">
+          <div id="ingest-source-list" style="margin-bottom: 20px;">
+            <p style="color: var(--text-muted); margin-bottom: 12px;">Select a configured source to run:</p>
+            <div class="loading"><div class="spinner"></div></div>
+          </div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label>Max Pages</label>
+              <input type="number" id="ingestMaxPages" value="10" min="1" max="100">
+            </div>
+            <div class="form-field">
+              <label>Force Re-process</label>
+              <select id="ingestForce">
+                <option value="false">No (skip unchanged)</option>
+                <option value="true">Yes (re-process all)</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="runIngestion()" id="ingestBtn">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 100 16A8 8 0 008 0zM4.5 7.75A.75.75 0 015.25 7h5.5a.75.75 0 010 1.5h-5.5a.75.75 0 01-.75-.75z"/></svg>
+            Run Ingestion
+          </button>
+          <div id="ingest-result" style="margin-top: 20px;"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Opportunity Detail Modal -->
+  <div class="modal-overlay" id="oppModal" onclick="if(event.target===this)closeModal('oppModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="modalTitle">—</h2>
+          <div style="margin-top: 6px;" id="modalBadges"></div>
+        </div>
+        <button class="modal-close" onclick="closeModal('oppModal')">×</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ─── State ───
+    let opportunitiesData = [];
+    let sourcesData = [];
+    let runsData = [];
+    let statsData = null;
+
+    // ─── API helpers ───
+    function getApiKey() {
+      return localStorage.getItem('permitsignal_api_key') || '';
+    }
+    function saveApiKey() {
+      const val = document.getElementById('apiKeyInput').value.trim();
+      if (val) {
+        localStorage.setItem('permitsignal_api_key', val);
+        document.getElementById('apiKeyBanner').classList.remove('show');
+        showToast('API key saved', 'success');
+        loadAllData();
+      }
+    }
+
+    async function api(path, options = {}) {
+      const headers = { ...options.headers };
+      const key = getApiKey();
+      if (key) headers['X-API-Key'] = key;
+      const res = await fetch(path, { ...options, headers });
+      if (res.status === 401) {
+        document.getElementById('apiKeyBanner').classList.add('show');
+        throw new Error('Unauthorized');
+      }
+      if (!res.ok) throw new Error(`API error: ${res.status}`);
+      return res;
+    }
+
+    async function apiJSON(path, options) {
+      const res = await api(path, options);
+      return res.json();
+    }
+
+    // ─── Navigation ───
+    function navigate(page) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      document.getElementById('page-' + page).classList.add('active');
+      document.querySelector(`.nav-item[data-page="${page}"]`).classList.add('active');
+      document.querySelector('.sidebar').classList.remove('open');
+      if (page === 'dashboard') loadDashboard();
+      if (page === 'opportunities') loadOpportunities();
+      if (page === 'sources') loadSources();
+      if (page === 'runs') loadRuns();
+      if (page === 'ingest') loadIngestSources();
+    }
+
+    // ─── Formatting helpers ───
+    function fmtDate(dt) {
+      if (!dt) return '—';
+      try {
+        const d = new Date(dt);
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      } catch { return dt; }
+    }
+    function fmtDateTime(dt) {
+      if (!dt) return '—';
+      try {
+        const d = new Date(dt);
+        return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      } catch { return dt; }
+    }
+    function fmtMoney(val) {
+      if (val == null) return '—';
+      return '$' + val.toLocaleString('en-US');
+    }
+    function confidenceClass(c) {
+      if (c >= 0.75) return 'high';
+      if (c >= 0.5) return 'mid';
+      return 'low';
+    }
+    function signalBadge(type) {
+      const label = (type || 'other').replace('_', ' ');
+      return `<span class="badge badge-${type || 'other'}">${label}</span>`;
+    }
+    function truncate(str, len) {
+      if (!str) return '—';
+      return str.length > len ? str.slice(0, len) + '…' : str;
+    }
+
+    // ─── Toast ───
+    function showToast(msg, type = '') {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = 'toast show ' + type;
+      setTimeout(() => t.classList.remove('show'), 3500);
+    }
+
+    // ─── Modal ───
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('active');
+    }
+
+    function showOpportunity(opp) {
+      const detailFields = [
+        { label: 'Jurisdiction', value: opp.jurisdiction || '—' },
+        { label: 'Signal Type', value: opp.signal_type ? opp.signal_type.replace('_', ' ') : '—' },
+        { label: 'Project Name', value: opp.project_name || '—' },
+        { label: 'Phase', value: opp.phase ? opp.phase.replace('_', ' ') : '—' },
+        { label: 'Address', value: opp.address || '—' },
+        { label: 'Deadline', value: opp.deadline || fmtDate(opp.event_date) || '—' },
+        { label: 'Applicant', value: opp.applicant || '—' },
+        { label: 'Developer', value: opp.developer || '—' },
+        { label: 'Architect', value: opp.architect || '—' },
+        { label: 'Contractor', value: opp.contractor || '—' },
+        { label: 'Project Value', value: fmtMoney(opp.project_value) },
+        { label: 'Units', value: opp.units || '—' },
+        { label: 'Square Feet', value: opp.square_feet ? opp.square_feet.toLocaleString() : '—' },
+        { label: 'Confidence', value: `${Math.round(opp.confidence * 100)}%` },
+        { label: 'First Seen', value: fmtDateTime(opp.first_seen_at) },
+        { label: 'Last Seen', value: fmtDateTime(opp.last_seen_at) },
+      ];
+
+      let html = '<div class="detail-grid">';
+      for (const f of detailFields) {
+        html += `<div class="detail-item"><label>${f.label}</label><value>${f.value}</value></div>`;
+      }
+      html += '</div>';
+
+      if (opp.relevant_trades && opp.relevant_trades.length) {
+        html += '<div style="margin-bottom:16px;"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Relevant Trades</label>';
+        html += '<div style="display:flex;flex-wrap:wrap;gap:6px;">';
+        for (const t of opp.relevant_trades) {
+          html += `<span class="badge badge-other" style="text-transform:none;">${t}</span>`;
+        }
+        html += '</div></div>';
+      }
+
+      if (opp.matched_keywords && opp.matched_keywords.length) {
+        html += '<div style="margin-bottom:16px;"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Matched Keywords</label>';
+        html += '<div style="display:flex;flex-wrap:wrap;gap:6px;">';
+        for (const k of opp.matched_keywords) {
+          html += `<span class="source-keyword">${k}</span>`;
+        }
+        html += '</div></div>';
+      }
+
+      html += '<div style="margin-bottom:16px;"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Evidence Excerpt</label>';
+      html += `<div class="detail-excerpt">${opp.evidence_excerpt || opp.summary || 'No excerpt available.'}</div></div>`;
+
+      html += `<div style="margin-bottom:8px;"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Source URL</label>`;
+      html += `<a href="${opp.evidence_url}" target="_blank" class="detail-link">${opp.evidence_url}</a></div>`;
+
+      html += `<div><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Source</label>`;
+      html += `<span style="font-size:14px;">${opp.source_name || '—'}</span></div>`;
+
+      document.getElementById('modalTitle').textContent = opp.title || 'Untitled Opportunity';
+      document.getElementById('modalBadges').innerHTML = `${signalBadge(opp.signal_type)} <span class="badge badge-${opp.state || 'new'}">${opp.state || 'new'}</span>`;
+      document.getElementById('modalBody').innerHTML = html;
+      document.getElementById('oppModal').classList.add('active');
+    }
+
+    // ─── Dashboard ───
+    async function loadDashboard() {
+      try {
+        statsData = await apiJSON('/v1/stats');
+      } catch (e) {
+        if (e.message === 'Unauthorized') return;
+        document.getElementById('dashboard-content').innerHTML = '<div class="card"><p style="color:var(--text-muted);">Run an ingestion to populate stats. No data yet.</p></div>';
+        return;
+      }
+
+      const byType = statsData.by_type || {};
+      const totalOpps = statsData.opportunities || 0;
+      const typeColors = {
+        permit: '#58a6ff', bid: '#4f9d6b', planning: '#d29922', zoning: '#a371f7',
+        development: '#bb8009', license: '#3fb950', property_transfer: '#dbab6b',
+        business_filing: '#f85149', other: '#8b949e'
+      };
+
+      let typeBarHtml = '';
+      let legendHtml = '';
+      if (totalOpps > 0) {
+        for (const [type, count] of Object.entries(byType)) {
+          const pct = (count / totalOpps * 100).toFixed(1);
+          typeBarHtml += `<div class="type-bar-segment" style="width:${count / totalOpps * 100}%;background:${typeColors[type] || '#8b949e'};" title="${type}: ${count}"></div>`;
+          legendHtml += `<div class="type-legend-item"><div class="type-legend-dot" style="background:${typeColors[type] || '#8b949e'};"></div>${type.replace('_',' ')} (${count})</div>`;
+        }
+      }
+
+      const html = `
+        <div class="stats-grid">
+          <div class="stat-card accent">
+            <div class="stat-label">Opportunities</div>
+            <div class="stat-value">${statsData.opportunities || 0}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Sources</div>
+            <div class="stat-value">${statsData.sources || 0}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Documents Crawled</div>
+            <div class="stat-value">${statsData.documents || 0}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Total Runs</div>
+            <div class="stat-value">${statsData.runs || 0}</div>
+          </div>
+        </div>
+        ${totalOpps > 0 ? `
+        <div class="card">
+          <h3 style="font-size:16px;font-weight:600;margin-bottom:16px;">Opportunities by Type</h3>
+          <div class="type-bar">${typeBarHtml}</div>
+          <div class="type-legend">${legendHtml}</div>
+        </div>` : ''}
+        <div style="margin-top: 24px;">
+          <button class="btn btn-primary" onclick="navigate('ingest')">Run New Ingestion →</button>
+          <button class="btn btn-ghost" onclick="navigate('opportunities')" style="margin-left: 8px;">View Opportunities</button>
+        </div>
+      `;
+      document.getElementById('dashboard-content').innerHTML = html;
+    }
+
+    // ─── Opportunities ───
+    async function loadOpportunities() {
+      try {
+        opportunitiesData = await apiJSON('/v1/opportunities?limit=500');
+      } catch (e) {
+        if (e.message === 'Unauthorized') return;
+        document.getElementById('opportunities-table').innerHTML = '<div class="empty-state"><div class="empty-state-icon">📋</div><div class="empty-state-title">No opportunities yet</div><div class="empty-state-text">Run an ingestion to start extracting opportunities from public sources.</div></div>';
+        return;
+      }
+
+      // Populate jurisdiction filter
+      const jurisdictions = [...new Set(opportunitiesData.map(o => o.jurisdiction))].sort();
+      const jFilter = document.getElementById('oppJurisdictionFilter');
+      jFilter.innerHTML = '<option value="">All jurisdictions</option>';
+      for (const j of jurisdictions) {
+        jFilter.innerHTML += `<option value="${j}">${j}</option>`;
+      }
+
+      renderOpportunities();
+    }
+
+    function renderOpportunities() {
+      const search = document.getElementById('oppSearch').value.toLowerCase();
+      const typeFilter = document.getElementById('oppTypeFilter').value;
+      const jurFilter = document.getElementById('oppJurisdictionFilter').value;
+
+      let filtered = opportunitiesData.filter(o => {
+        if (typeFilter && o.signal_type !== typeFilter) return false;
+        if (jurFilter && o.jurisdiction !== jurFilter) return false;
+        if (search) {
+          const haystack = [o.title, o.summary, o.project_name, o.address, o.applicant, o.developer, o.architect, o.contractor, o.jurisdiction, o.source_name]
+            .join(' ').toLowerCase();
+          if (!haystack.includes(search)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        document.getElementById('opportunities-table').innerHTML = `
+          <div class="empty-state">
+            <div class="empty-state-icon">🔍</div>
+            <div class="empty-state-title">No matching opportunities</div>
+            <div class="empty-state-text">${opportunitiesData.length === 0 ? 'Run an ingestion to start extracting opportunities.' : 'Try adjusting your search or filters.'}</div>
+          </div>`;
+        return;
+      }
+
+      let html = '<table><thead><tr><th>Title</th><th>Type</th><th>Jurisdiction</th><th>Value</th><th>Deadline</th><th>Confidence</th><th>Last Seen</th></tr></thead><tbody>';
+      for (const o of filtered) {
+        const cc = confidenceClass(o.confidence);
+        html += `<tr style="cursor:pointer;" onclick='showOpportunity(${JSON.stringify(JSON.stringify(o))})'>
+          <td><div style="font-weight:500;">${truncate(o.title, 50)}</div><div style="font-size:12px;color:var(--text-muted);">${truncate(o.project_name || o.source_name, 40)}</div></td>
+          <td>${signalBadge(o.signal_type)}</td>
+          <td style="font-size:13px;">${o.jurisdiction || '—'}</td>
+          <td style="font-size:13px;">${o.project_value ? fmtMoney(o.project_value) : '—'}</td>
+          <td style="font-size:13px;">${o.deadline || (o.event_date ? fmtDate(o.event_date) : '—')}</td>
+          <td><div class="confidence"><div class="confidence-bar"><div class="confidence-bar-fill ${cc}" style="width:${o.confidence * 100}%"></div></div><span class="confidence-value">${Math.round(o.confidence * 100)}%</span></div></td>
+          <td style="font-size:13px;color:var(--text-muted);">${fmtDate(o.last_seen_at)}</td>
+        </tr>`;
+      }
+      html += '</tbody></table>';
+      document.getElementById('opportunities-table').innerHTML = html;
+    }
+
+    function exportCSV(e) {
+      e.preventDefault();
+      const key = getApiKey();
+      const url = '/v1/opportunities.csv?limit=500' + (key ? '' : '');
+      fetch(url, { headers: key ? { 'X-API-Key': key } : {} })
+        .then(r => {
+          if (r.status === 401) { document.getElementById('apiKeyBanner').classList.add('show'); throw new Error('Unauthorized'); }
+          return r.text();
+        })
+        .then(text => {
+          const blob = new Blob([text], { type: 'text/csv' });
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = 'permitsignal-opportunities.csv';
+          link.click();
+          showToast('CSV exported', 'success');
+        })
+        .catch(() => showToast('Export failed', 'error'));
+    }
+
+    // ─── Sources ───
+    async function loadSources() {
+      try {
+        sourcesData = await apiJSON('/v1/sources');
+      } catch (e) {
+        if (e.message === 'Unauthorized') return;
+        document.getElementById('sources-content').innerHTML = '<div class="card"><p style="color:var(--text-muted);">No sources configured yet. Run the Humboldt County manifest or add sources via the API.</p></div>';
+        return;
+      }
+
+      if (sourcesData.length === 0) {
+        document.getElementById('sources-content').innerHTML = '<div class="card empty-state"><div class="empty-state-icon">📡</div><div class="empty-state-title">No sources configured</div><div class="empty-state-text">Sources are added when you run an ingestion. Try running the Humboldt County manifest.</div></div>';
+        return;
+      }
+
+      let html = '<div class="sources-grid">';
+      for (const s of sourcesData) {
+        html += `<div class="source-card">
+          <div class="source-card-header">
+            <div>
+              <div class="source-name">${s.name}</div>
+              <div class="source-jurisdiction">${s.jurisdiction}</div>
+            </div>
+            <span class="badge badge-${s.source_type || 'mixed'}">${s.source_type || 'mixed'}</span>
+          </div>
+          <div class="source-urls">${(s.urls || []).map(u => `<a href="${u}" target="_blank">${u}</a>`).join('')}</div>
+          ${s.keywords && s.keywords.length ? `<div class="source-keywords">${s.keywords.map(k => `<span class="source-keyword">${k}</span>`).join('')}</div>` : ''}
+          <div style="margin-top:12px;font-size:12px;color:var(--text-muted);">
+            ${s.active ? '● Active' : '○ Inactive'} · Max ${s.max_pages || 10} pages
+          </div>
+        </div>`;
+      }
+      html += '</div>';
+      document.getElementById('sources-content').innerHTML = html;
+    }
+
+    // ─── Runs ───
+    async function loadRuns() {
+      try {
+        runsData = await apiJSON('/v1/runs?limit=100');
+      } catch (e) {
+        if (e.message === 'Unauthorized') return;
+        document.getElementById('runs-table').innerHTML = '<div class="empty-state"><div class="empty-state-icon">🔄</div><div class="empty-state-title">No runs yet</div><div class="empty-state-text">Run an ingestion to see results here.</div></div>';
+        return;
+      }
+
+      if (runsData.length === 0) {
+        document.getElementById('runs-table').innerHTML = '<div class="empty-state"><div class="empty-state-icon">🔄</div><div class="empty-state-title">No runs yet</div><div class="empty-state-text">Run an ingestion to see results here.</div></div>';
+        return;
+      }
+
+      let html = '<table><thead><tr><th>Status</th><th>Source</th><th>Started</th><th>Completed</th><th>Docs</th><th>Opportunities</th><th>Errors</th></tr></thead><tbody>';
+      for (const r of runsData) {
+        const hasErrors = r.errors && r.errors.length > 0;
+        const isComplete = r.completed_at != null;
+        const statusClass = !isComplete ? 'running' : (hasErrors ? 'error' : 'complete');
+        const statusText = !isComplete ? 'Running' : (hasErrors ? 'Completed (errors)' : 'Completed');
+        html += `<tr>
+          <td><div class="run-status"><div class="run-dot ${statusClass}"></div>${statusText}</div></td>
+          <td style="font-size:13px;">${r.source_id}</td>
+          <td style="font-size:13px;">${fmtDateTime(r.started_at)}</td>
+          <td style="font-size:13px;">${r.completed_at ? fmtDateTime(r.completed_at) : '—'}</td>
+          <td>${r.documents_processed || 0}</td>
+          <td>${r.opportunities_found || 0}</td>
+          <td>${hasErrors ? `<span style="color:var(--error);cursor:pointer;" title="${r.errors.join('&#10;')}">${r.errors.length} error(s)</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
+        </tr>`;
+      }
+      html += '</tbody></table>';
+      document.getElementById('runs-table').innerHTML = html;
+    }
+
+    // ─── Ingest ───
+    let selectedIngestSource = null;
+
+    async function loadIngestSources() {
+      if (sourcesData.length === 0) {
+        try { sourcesData = await apiJSON('/v1/sources'); }
+        catch (e) {
+          if (e.message === 'Unauthorized') return;
+          document.getElementById('ingest-source-list').innerHTML = '<p style="color:var(--text-muted);">No sources available. Run the manifest first.</p>';
+          return;
+        }
+      }
+
+      if (sourcesData.length === 0) {
+        document.getElementById('ingest-source-list').innerHTML = '<p style="color:var(--text-muted);">No sources configured. Add sources via the API or run the CLI manifest.</p>';
+        return;
+      }
+
+      let html = '<p style="color: var(--text-muted); margin-bottom: 12px;">Select a configured source to run:</p>';
+      for (const s of sourcesData) {
+        html += `<label style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin-bottom:8px;cursor:pointer;transition:border-color 0.15s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="if(this.dataset.selected!=='true')this.style.borderColor='var(--border)'">
+          <input type="radio" name="ingestSource" value="${s.id}" onchange="selectIngestSource('${s.id}', this)" style="accent-color:var(--accent);">
+          <div>
+            <div style="font-weight:500;font-size:14px;">${s.name}</div>
+            <div style="font-size:12px;color:var(--text-muted);">${s.jurisdiction} · ${s.source_type}</div>
+          </div>
+        </label>`;
+      }
+      document.getElementById('ingest-source-list').innerHTML = html;
+    }
+
+    function selectIngestSource(id, el) {
+      selectedIngestSource = sourcesData.find(s => s.id === id);
+      document.querySelectorAll('#ingest-source-list label').forEach(l => {
+        l.dataset.selected = 'false';
+        l.style.borderColor = 'var(--border)';
+        l.style.background = 'var(--bg)';
+      });
+      el.closest('label').dataset.selected = 'true';
+      el.closest('label').style.borderColor = 'var(--accent)';
+      el.closest('label').style.background = 'var(--accent-light)';
+    }
+
+    async function runIngestion() {
+      if (!selectedIngestSource) {
+        showToast('Select a source first', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('ingestBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;"></div> Running…';
+
+      const maxPages = parseInt(document.getElementById('ingestMaxPages').value) || 10;
+      const force = document.getElementById('ingestForce').value === 'true';
+
+      try {
+        const body = {
+          source: selectedIngestSource,
+          max_pages: maxPages,
+          force: force
+        };
+        // Fix: source urls need to be strings for the API
+        body.source = { ...body.source, urls: body.source.urls.map(u => u.toString()) };
+
+        const result = await apiJSON('/v1/ingest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+
+        const resultHtml = `
+          <div class="card" style="border-color: var(--accent);">
+            <h3 style="font-size:16px;font-weight:600;margin-bottom:12px;">✓ Ingestion Complete</h3>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
+              <div><label style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);">Documents Processed</label><div style="font-size:20px;font-weight:700;">${result.documents_processed}</div></div>
+              <div><label style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);">Opportunities Found</label><div style="font-size:20px;font-weight:700;color:var(--accent);">${result.opportunities_found}</div></div>
+              <div><label style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);">Unchanged</label><div style="font-size:20px;font-weight:700;">${result.documents_unchanged}</div></div>
+              <div><label style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);">Errors</label><div style="font-size:20px;font-weight:700;${result.errors.length ? 'color:var(--error);' : ''}">${result.errors.length}</div></div>
+            </div>
+            ${result.errors.length ? `<div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px;font-size:13px;color:var(--error);">${result.errors.slice(0, 5).map(e => `<div>• ${e}</div>`).join('')}</div>` : ''}
+            <button class="btn btn-ghost btn-sm" onclick="navigate('opportunities')">View Opportunities →</button>
+          </div>
+        `;
+        document.getElementById('ingest-result').innerHTML = resultHtml;
+        showToast(`Found ${result.opportunities_found} opportunities`, 'success');
+      } catch (e) {
+        document.getElementById('ingest-result').innerHTML = `<div class="card" style="border-color:var(--error);"><p style="color:var(--error);">✗ Ingestion failed: ${e.message}</p></div>`;
+        showToast('Ingestion failed', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 100 16A8 8 0 008 0zM4.5 7.75A.75.75 0 015.25 7h5.5a.75.75 0 010 1.5h-5.5a.75.75 0 01-.75-.75z"/></svg> Run Ingestion';
+      }
+    }
+
+    // ─── Init ───
+    async function loadAllData() {
+      loadDashboard();
+    }
+
+    // Check health on load
+    fetch('/health').then(r => r.json()).then(data => {
+      console.log('PermitSignal health:', data);
+    }).catch(() => {});
+
+    loadDashboard();
+  </script>
+</body>
+</html>

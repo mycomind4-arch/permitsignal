@@ -13,6 +13,7 @@ RUN apt-get update \
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY sources ./sources
+COPY static ./static
 RUN pip install . \
     && if [ "$INSTALL_FULL_ENGINES" = "true" ]; then pip install ".[engines]"; fi
 
@@ -25,4 +26,3 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD curl --fail http://localhost:8000/health || exit 1
 CMD ["uvicorn", "permitsignal.api:app", "--host", "0.0.0.0", "--port", "8000"]
-

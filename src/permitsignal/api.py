@@ -1,8 +1,12 @@
 from contextlib import asynccontextmanager
 import csv
 import io
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from .config import get_settings
 from .engines import engine_availability
@@ -24,9 +28,16 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="PermitSignal API",
-    version="0.2.0",
+    version="0.3.0",
     description="Evidence-linked local permit, planning, and public opportunity intelligence.",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -96,3 +107,16 @@ async def runs(limit: int = Query(default=50, ge=1, le=500)) -> list[dict]:
 async def stats() -> dict:
     return await store.stats()
 
+
+# ─── Static frontend ───
+static_dir = Path(__file__).resolve().parent.parent.parent / "static"
+if static_dir.is_dir():
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+
+@app.get("/")
+async def root():
+    index = static_dir / "index.html"
+    if index.is_file():
+        return FileResponse(str(index))
+    return {"name": "PermitSignal API", "version": "0.3.0", "docs": "/docs"}
