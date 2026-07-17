@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "reviewed_on": "2026-07-16",
+  "sources": [
+    {
+      "id": "sonoma-bid-opportunities",
+      "name": "Sonoma County Bid Opportunities",
+      "jurisdiction": "Sonoma County, California",
+      "source_type": "bids",
+      "urls": [
+        "https://sonomacounty.ca.gov/development-services/sonoma-public-infrastructure/divisions/purchasing-working-with-the-county"
+      ],
+      "keywords": [
+        "request for proposal", "request for qualifications", "invitation to bid",
+        "sealed proposals", "public works", "construction", "design engineering",
+        "environmental services", "bid title", "closes"
+      ],
+      "active": true,
+      "max_pages": 20
+    },
+    {
+      "id": "sonoma-planning-commission",
+      "name": "Sonoma County Planning Commission",
+      "jurisdiction": "Sonoma County, California",
+      "source_type": "planning",
+      "urls": [
+        "https://sonomacounty.gov/Permit-Sonoma"
+      ],
+      "keywords": [
+        "planning commission", "public hearing", "staff report", "design review",
+        "conditional use permit", "subdivision", "multifamily", "mixed-use",
+        "residential units", "commercial development"
+      ],
+      "active": true,
+      "max_pages": 25
+    },
+    {
+      "id": "sonoma-permitting",
+      "name": "Sonoma County Permit Reports",
+      "jurisdiction": "Sonoma County, California",
+      "source_type": "permits",
+      "urls": [
+        "https://sonomacounty.gov/PRMD/Permit-Reports/"
+      ],
+      "keywords": [
+        "building permit", "planning permit", "permit issued", "project",
+        "development", "contractor", "square feet", "units"
+      ],
+      "active": true,
+      "max_pages": 10
+    }
+  ]
+}

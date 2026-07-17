@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "reviewed_on": "2026-07-16",
+  "sources": [
+    {
+      "id": "slo-planning-building",
+      "name": "San Luis Obispo County Planning & Building",
+      "jurisdiction": "San Luis Obispo County, California",
+      "source_type": "permits",
+      "urls": [
+        "https://www.slocounty.ca.gov/departments/planning-building"
+      ],
+      "keywords": [
+        "building permit", "planning permit", "permit issued", "project",
+        "development", "contractor", "square feet", "units", "land use",
+        "subdivision", "conditional use permit"
+      ],
+      "active": false,
+      "max_pages": 15
+    },
+    {
+      "id": "slo-bid-opportunities",
+      "name": "San Luis Obispo County Bid Opportunities",
+      "jurisdiction": "San Luis Obispo County, California",
+      "source_type": "bids",
+      "urls": [
+        "https://www.slocounty.ca.gov/departments/general-services/purchasing"
+      ],
+      "keywords": [
+        "request for proposal", "request for qualifications", "invitation to bid",
+        "sealed proposals", "public works", "construction", "design engineering",
+        "environmental services", "bid title", "closes"
+      ],
+      "active": false,
+      "max_pages": 20
+    }
+  ]
+}
