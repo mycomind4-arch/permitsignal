@@ -1,4 +1,4 @@
-name: Live-Run Evidence
+name: Humboldt Pilot Evidence
 
 on:
   workflow_dispatch:
@@ -8,11 +8,13 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
 jobs:
   live-run:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+
     steps:
       - uses: actions/checkout@v4
 
@@ -23,18 +25,33 @@ jobs:
       - name: Install PermitSignal
         run: pip install .
 
-      - name: Run all county sources
+      - name: Prepare evidence directory
+        run: mkdir -p evidence
+
+      - name: Run Humboldt County sources
+        id: ingest
+        shell: bash
         run: |
-          python -m permitsignal.cli run-sources \
-            --manifest sources/humboldt-county.json sources/sonoma-county.json sources/mendocino-county.json sources/san-luis-obispo-county.json \
-            ${{ inputs.force && '--force' || '' }} \
-            2>&1 || true
+          set +e
+          command=(
+            python -m permitsignal.cli run-sources
+            --manifest sources/humboldt-county.json
+          )
+          if [[ "${{ inputs.force }}" == "true" ]]; then
+            command+=(--force)
+          fi
+
+          "${command[@]}" 2>&1 | tee evidence/ingestion.log
+          status=${PIPESTATUS[0]}
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          echo "INGEST_EXIT_CODE=$status" >> "$GITHUB_ENV"
+          exit 0
 
       - name: Export results as JSON and CSV
+        if: always()
         run: |
-          mkdir -p evidence
           python -c "
-          import asyncio, json, csv
+          import asyncio, csv, json, os
           from permitsignal.config import get_settings
           from permitsignal.store import Store
 
@@ -44,11 +61,21 @@ jobs:
               await store.initialize()
               opps = await store.list_opportunities(limit=1000)
               runs = await store.list_runs(limit=100)
+              exit_code = int(os.environ.get('INGEST_EXIT_CODE', '1'))
 
               with open('evidence/opportunities.json', 'w') as f:
                   json.dump(opps, f, indent=2)
               with open('evidence/runs.json', 'w') as f:
                   json.dump(runs, f, indent=2)
+              with open('evidence/pilot-summary.json', 'w') as f:
+                  json.dump({
+                      'jurisdiction': 'Humboldt County, California',
+                      'manifest': 'sources/humboldt-county.json',
+                      'ingestion_exit_code': exit_code,
+                      'status': 'complete' if exit_code == 0 else 'failed',
+                      'opportunity_count': len(opps),
+                      'run_count': len(runs),
+                  }, f, indent=2)
 
               fields = [
                   'id','jurisdiction','signal_type','title','project_name','address',
@@ -65,18 +92,19 @@ jobs:
           asyncio.run(main())
           "
 
-      - name: Upload evidence artifacts
+      - name: Upload evidence artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: live-run-evidence
+          name: humboldt-pilot-evidence-${{ github.run_id }}
           path: evidence/
           retention-days: 30
 
-      - name: Commit evidence to evidence branch
+      - name: Enforce ingestion result
+        if: always()
+        shell: bash
         run: |
-          git config user.email "actions@github.com"
-          git config user.name "github-actions[bot]"
-          git checkout -b evidence/live-run-${{ github.run_id }} || git checkout evidence/live-run-${{ github.run_id }}
-          git add evidence/
-          git commit -m "Live-run evidence (run #${{ github.run_id }})" || echo "No changes"
-          git push origin evidence/live-run-${{ github.run_id }}
+          if [[ "${INGEST_EXIT_CODE:-1}" -ne 0 ]]; then
+            echo "PermitSignal ingestion failed. Review the uploaded evidence artifact."
+            exit "${INGEST_EXIT_CODE:-1}"
+          fi
