@@ -1,6 +1,4 @@
 from contextlib import asynccontextmanager
-import csv
-import io
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
@@ -9,6 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import get_settings
+from .csv_export import opportunities_to_csv
 from .engines import engine_availability
 from .models import HealthResponse, IngestRequest, IngestResponse, SignalType, SourceSpec
 from .pipeline import IngestionPipeline
@@ -91,11 +90,7 @@ async def opportunity_export(limit: int = Query(default=500, ge=1, le=5000)) -> 
         "applicant", "developer", "architect", "contractor", "project_value", "units",
         "square_feet", "deadline", "phase", "confidence", "evidence_url", "last_seen_at",
     ]
-    stream = io.StringIO()
-    writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore")
-    writer.writeheader()
-    writer.writerows(items)
-    return Response(stream.getvalue(), media_type="text/csv")
+    return Response(opportunities_to_csv(items, fields), media_type="text/csv")
 
 
 @app.get("/v1/runs", dependencies=[Depends(require_api_key)])
