@@ -1,5 +1,6 @@
 import csv
 import io
+from pathlib import Path
 
 import pytest
 
@@ -44,3 +45,12 @@ def test_csv_export_neutralizes_scraped_formula_cells() -> None:
     assert row["title"].startswith("'=HYPERLINK(")
     assert row["address"].startswith("'\t=cmd")
     assert row["project_value"] == "-250000"
+
+def test_humboldt_live_run_artifact_uses_safe_csv_serializer() -> None:
+    workflow = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "humboldt-live-run.yml"
+    content = workflow.read_text(encoding="utf-8")
+
+    assert "from permitsignal.csv_export import opportunities_to_csv" in content
+    assert "opportunities_to_csv(opps, fields)" in content
+    assert "csv.DictWriter" not in content
+
