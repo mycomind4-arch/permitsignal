@@ -51,7 +51,8 @@ jobs:
         if: always()
         run: |
           python -c "
-          import asyncio, csv, json, os
+          import asyncio, json, os
+          from permitsignal.csv_export import opportunities_to_csv
           from permitsignal.config import get_settings
           from permitsignal.store import Store
 
@@ -82,10 +83,8 @@ jobs:
                   'applicant','developer','architect','contractor','project_value','units',
                   'square_feet','deadline','phase','confidence','evidence_url','last_seen_at'
               ]
-              with open('evidence/opportunities.csv', 'w', newline='') as f:
-                  writer = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
-                  writer.writeheader()
-                  writer.writerows(opps)
+              with open('evidence/opportunities.csv', 'w', encoding='utf-8', newline='') as f:
+                  f.write(opportunities_to_csv(opps, fields))
 
               print(f'Exported {len(opps)} opportunities and {len(runs)} runs')
 
