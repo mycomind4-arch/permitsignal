@@ -64,7 +64,7 @@ async def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
 
 
 def _safe_csv_value(value):
-    if isinstance(value, str) and value.lstrip(" \\t\\r\\n").startswith(("=", "+", "-", "@")):
+    if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
         return "'" + value
     return value
 
