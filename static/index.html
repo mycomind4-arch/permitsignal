@@ -595,9 +595,37 @@
       if (c >= 0.5) return 'mid';
       return 'low';
     }
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[char]);
+    }
+
+    function safeExternalUrl(value) {
+      try {
+        const url = new URL(value, window.location.origin);
+        return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function encodeOpportunity(opp) {
+      const bytes = new TextEncoder().encode(JSON.stringify(opp));
+      let binary = '';
+      bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+      return btoa(binary);
+    }
+
+    function showOpportunityEncoded(payload) {
+      const bytes = Uint8Array.from(atob(payload), char => char.charCodeAt(0));
+      showOpportunity(JSON.parse(new TextDecoder().decode(bytes)));
+    }
+
     function signalBadge(type) {
-      const label = (type || 'other').replace('_', ' ');
-      return `<span class="badge badge-${type || 'other'}">${label}</span>`;
+      const safeType = /^[a-z_]+$/.test(type || '') ? type : 'other';
+      const label = escapeHtml(safeType.replace('_', ' '));
+      return `<span class="badge badge-${safeType}">${label}</span>`;
     }
     function truncate(str, len) {
       if (!str) return '—';
@@ -639,7 +667,7 @@
 
       let html = '<div class="detail-grid">';
       for (const f of detailFields) {
-        html += `<div class="detail-item"><label>${f.label}</label><value>${f.value}</value></div>`;
+        html += `<div class="detail-item"><label>${f.label}</label><value>${escapeHtml(f.value)}</value></div>`;
       }
       html += '</div>';
 
@@ -647,7 +675,7 @@
         html += '<div style="margin-bottom:16px;"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Relevant Trades</label>';
         html += '<div style="display:flex;flex-wrap:wrap;gap:6px;">';
         for (const t of opp.relevant_trades) {
-          html += `<span class="badge badge-other" style="text-transform:none;">${t}</span>`;
+          html += `<span class="badge badge-other" style="text-transform:none;">${escapeHtml(t)}</span>`;
         }
         html += '</div></div>';
       }
@@ -656,22 +684,25 @@
         html += '<div style="margin-bottom:16px;"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Matched Keywords</label>';
         html += '<div style="display:flex;flex-wrap:wrap;gap:6px;">';
         for (const k of opp.matched_keywords) {
-          html += `<span class="source-keyword">${k}</span>`;
+          html += `<span class="source-keyword">${escapeHtml(k)}</span>`;
         }
         html += '</div></div>';
       }
 
       html += '<div style="margin-bottom:16px;"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Evidence Excerpt</label>';
-      html += `<div class="detail-excerpt">${opp.evidence_excerpt || opp.summary || 'No excerpt available.'}</div></div>`;
+      html += `<div class="detail-excerpt">${escapeHtml(opp.evidence_excerpt || opp.summary || 'No excerpt available.')}</div></div>`;
 
       html += `<div style="margin-bottom:8px;"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Source URL</label>`;
-      html += `<a href="${opp.evidence_url}" target="_blank" class="detail-link">${opp.evidence_url}</a></div>`;
+      const evidenceUrl = safeExternalUrl(opp.evidence_url);
+      html += evidenceUrl
+        ? `<a href="${escapeHtml(evidenceUrl)}" target="_blank" rel="noopener noreferrer" class="detail-link">${escapeHtml(evidenceUrl)}</a></div>`
+        : `<span class="detail-link">${escapeHtml(opp.evidence_url || 'Unavailable')}</span></div>`;
 
       html += `<div><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);display:block;margin-bottom:6px;">Source</label>`;
-      html += `<span style="font-size:14px;">${opp.source_name || '—'}</span></div>`;
+      html += `<span style="font-size:14px;">${escapeHtml(opp.source_name || '—')}</span></div>`;
 
       document.getElementById('modalTitle').textContent = opp.title || 'Untitled Opportunity';
-      document.getElementById('modalBadges').innerHTML = `${signalBadge(opp.signal_type)} <span class="badge badge-${opp.state || 'new'}">${opp.state || 'new'}</span>`;
+      document.getElementById('modalBadges').innerHTML = `${signalBadge(opp.signal_type)} <span class="badge badge-${['new','updated','unchanged'].includes(opp.state) ? opp.state : 'new'}">${escapeHtml(['new','updated','unchanged'].includes(opp.state) ? opp.state : 'new')}</span>`;
       document.getElementById('modalBody').innerHTML = html;
       document.getElementById('oppModal').classList.add('active');
     }
@@ -700,7 +731,7 @@
         for (const [type, count] of Object.entries(byType)) {
           const pct = (count / totalOpps * 100).toFixed(1);
           typeBarHtml += `<div class="type-bar-segment" style="width:${count / totalOpps * 100}%;background:${typeColors[type] || '#8b949e'};" title="${type}: ${count}"></div>`;
-          legendHtml += `<div class="type-legend-item"><div class="type-legend-dot" style="background:${typeColors[type] || '#8b949e'};"></div>${type.replace('_',' ')} (${count})</div>`;
+          legendHtml += `<div class="type-legend-item"><div class="type-legend-dot" style="background:${typeColors[type] || '#8b949e'};"></div>${escapeHtml(type.replace('_',' '))} (${count})</div>`;
         }
       }
 
@@ -752,7 +783,7 @@
       const jFilter = document.getElementById('oppJurisdictionFilter');
       jFilter.innerHTML = '<option value="">All jurisdictions</option>';
       for (const j of jurisdictions) {
-        jFilter.innerHTML += `<option value="${j}">${j}</option>`;
+        jFilter.innerHTML += `<option value="${j}">${escapeHtml(j)}</option>`;
       }
 
       renderOpportunities();
@@ -787,14 +818,14 @@
       let html = '<table><thead><tr><th>Title</th><th>Type</th><th>Jurisdiction</th><th>Value</th><th>Deadline</th><th>Confidence</th><th>Last Seen</th></tr></thead><tbody>';
       for (const o of filtered) {
         const cc = confidenceClass(o.confidence);
-        html += `<tr style="cursor:pointer;" onclick='showOpportunity(${JSON.stringify(JSON.stringify(o))})'>
-          <td><div style="font-weight:500;">${truncate(o.title, 50)}</div><div style="font-size:12px;color:var(--text-muted);">${truncate(o.project_name || o.source_name, 40)}</div></td>
+        html += `<tr style="cursor:pointer;" onclick='showOpportunityEncoded("${encodeOpportunity(o)}")'>
+          <td><div style="font-weight:500;">${escapeHtml(truncate(o.title, 50))}</div><div style="font-size:12px;color:var(--text-muted);">${escapeHtml(truncate(o.project_name || o.source_name, 40))}</div></td>
           <td>${signalBadge(o.signal_type)}</td>
-          <td style="font-size:13px;">${o.jurisdiction || '—'}</td>
+          <td style="font-size:13px;">${escapeHtml(o.jurisdiction || '—')}</td>
           <td style="font-size:13px;">${o.project_value ? fmtMoney(o.project_value) : '—'}</td>
-          <td style="font-size:13px;">${o.deadline || (o.event_date ? fmtDate(o.event_date) : '—')}</td>
+          <td style="font-size:13px;">${escapeHtml(o.deadline || (o.event_date ? fmtDate(o.event_date) : '—'))}</td>
           <td><div class="confidence"><div class="confidence-bar"><div class="confidence-bar-fill ${cc}" style="width:${o.confidence * 100}%"></div></div><span class="confidence-value">${Math.round(o.confidence * 100)}%</span></div></td>
-          <td style="font-size:13px;color:var(--text-muted);">${fmtDate(o.last_seen_at)}</td>
+          <td style="font-size:13px;color:var(--text-muted);">${escapeHtml(fmtDate(o.last_seen_at))}</td>
         </tr>`;
       }
       html += '</tbody></table>';
@@ -841,13 +872,13 @@
         html += `<div class="source-card">
           <div class="source-card-header">
             <div>
-              <div class="source-name">${s.name}</div>
-              <div class="source-jurisdiction">${s.jurisdiction}</div>
+              <div class="source-name">${escapeHtml(s.name)}</div>
+              <div class="source-jurisdiction">${escapeHtml(s.jurisdiction)}</div>
             </div>
-            <span class="badge badge-${s.source_type || 'mixed'}">${s.source_type || 'mixed'}</span>
+            <span class="badge badge-${escapeHtml(s.source_type || 'mixed')}">${s.source_type || 'mixed'}</span>
           </div>
-          <div class="source-urls">${(s.urls || []).map(u => `<a href="${u}" target="_blank">${u}</a>`).join('')}</div>
-          ${s.keywords && s.keywords.length ? `<div class="source-keywords">${s.keywords.map(k => `<span class="source-keyword">${k}</span>`).join('')}</div>` : ''}
+          <div class="source-urls">${(s.urls || []).map(u => { const safeUrl = safeExternalUrl(u); return safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(safeUrl)}</a>` : `<span>${escapeHtml(u)}</span>`; }).join('')}</div>
+          ${s.keywords && s.keywords.length ? `<div class="source-keywords">${s.keywords.map(k => `<span class="source-keyword">${escapeHtml(k)}</span>`).join('')}</div>` : ''}
           <div style="margin-top:12px;font-size:12px;color:var(--text-muted);">
             ${s.active ? '● Active' : '○ Inactive'} · Max ${s.max_pages || 10} pages
           </div>
@@ -880,12 +911,12 @@
         const statusText = !isComplete ? 'Running' : (hasErrors ? 'Completed (errors)' : 'Completed');
         html += `<tr>
           <td><div class="run-status"><div class="run-dot ${statusClass}"></div>${statusText}</div></td>
-          <td style="font-size:13px;">${r.source_id}</td>
+          <td style="font-size:13px;">${escapeHtml(r.source_id)}</td>
           <td style="font-size:13px;">${fmtDateTime(r.started_at)}</td>
           <td style="font-size:13px;">${r.completed_at ? fmtDateTime(r.completed_at) : '—'}</td>
           <td>${r.documents_processed || 0}</td>
           <td>${r.opportunities_found || 0}</td>
-          <td>${hasErrors ? `<span style="color:var(--error);cursor:pointer;" title="${r.errors.join('&#10;')}">${r.errors.length} error(s)</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
+          <td>${hasErrors ? `<span style="color:var(--error);cursor:pointer;" title="${escapeHtml(r.errors.join(' '))}">${r.errors.length} error(s)</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
         </tr>`;
       }
       html += '</tbody></table>';
@@ -913,10 +944,10 @@
       let html = '<p style="color: var(--text-muted); margin-bottom: 12px;">Select a configured source to run:</p>';
       for (const s of sourcesData) {
         html += `<label style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin-bottom:8px;cursor:pointer;transition:border-color 0.15s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="if(this.dataset.selected!=='true')this.style.borderColor='var(--border)'">
-          <input type="radio" name="ingestSource" value="${s.id}" onchange="selectIngestSource('${s.id}', this)" style="accent-color:var(--accent);">
+          <input type="radio" name="ingestSource" value="${escapeHtml(s.id)}" onchange="selectIngestSource('${escapeHtml(s.id)}', this)" style="accent-color:var(--accent);">
           <div>
-            <div style="font-weight:500;font-size:14px;">${s.name}</div>
-            <div style="font-size:12px;color:var(--text-muted);">${s.jurisdiction} · ${s.source_type}</div>
+            <div style="font-weight:500;font-size:14px;">${escapeHtml(s.name)}</div>
+            <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(s.jurisdiction)} · ${escapeHtml(s.source_type)}</div>
           </div>
         </label>`;
       }
@@ -972,14 +1003,14 @@
               <div><label style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);">Unchanged</label><div style="font-size:20px;font-weight:700;">${result.documents_unchanged}</div></div>
               <div><label style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);">Errors</label><div style="font-size:20px;font-weight:700;${result.errors.length ? 'color:var(--error);' : ''}">${result.errors.length}</div></div>
             </div>
-            ${result.errors.length ? `<div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px;font-size:13px;color:var(--error);">${result.errors.slice(0, 5).map(e => `<div>• ${e}</div>`).join('')}</div>` : ''}
+            ${result.errors.length ? `<div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px;font-size:13px;color:var(--error);">${result.errors.slice(0, 5).map(e => `<div>• ${escapeHtml(e)}</div>`).join('')}</div>` : ''}
             <button class="btn btn-ghost btn-sm" onclick="navigate('opportunities')">View Opportunities →</button>
           </div>
         `;
         document.getElementById('ingest-result').innerHTML = resultHtml;
         showToast(`Found ${result.opportunities_found} opportunities`, 'success');
       } catch (e) {
-        document.getElementById('ingest-result').innerHTML = `<div class="card" style="border-color:var(--error);"><p style="color:var(--error);">✗ Ingestion failed: ${e.message}</p></div>`;
+        document.getElementById('ingest-result').innerHTML = `<div class="card" style="border-color:var(--error);"><p style="color:var(--error);">✗ Ingestion failed: ${escapeHtml(e.message)}</p></div>`;
         showToast('Ingestion failed', 'error');
       } finally {
         btn.disabled = false;
