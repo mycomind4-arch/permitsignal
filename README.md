@@ -76,3 +76,25 @@ Do not expand nationally yet. Run the Humboldt sources, review the first 25 resu
 three local users in one high-value segment. The product earns the next build only after users
 confirm that the alerts are earlier or easier to act on than their current process.
 
+
+## Local development
+
+Docker and Docker Compose are required for the documented container workflow:
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Then open `http://localhost:8000`. API documentation is at `/docs`; health is at `/health`.
+The database is stored in the named `permitsignal_data` Docker volume.
+
+## Production configuration
+
+- Set `PERMITSIGNAL_ENV=production` and provide a unique, high-entropy `PERMITSIGNAL_API_KEY`.
+- Leave `PERMITSIGNAL_CORS_ORIGINS` empty when the browser UI is served by this API. If a separate UI is used, list only its exact HTTPS origin(s), comma-separated.
+- Do not expose the ingestion API directly to arbitrary internet clients. The current API-key model is a single shared credential, not per-user or per-organization authentication.
+- Enforce outbound network egress restrictions at the deployment/network layer. Application DNS validation is defense in depth and does not fully eliminate DNS-rebinding or time-of-check/time-of-use risks.
+- Configure durable database backups, restore testing, monitoring, rate limits, and an operational retention policy before handling customer data.
+
+See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the current release gate and known limitations.
