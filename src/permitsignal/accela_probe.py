@@ -103,9 +103,30 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
             r"__doPostBack\\('([^']+)','([^']*)'\\)", postback_source
         )
         safe_url = _same_agency_url(url, href) if href else None
+        parent_chain = []
+        parent = element.parent
+        for _ in range(3):
+            if not getattr(parent, "name", None):
+                break
+            parent_chain.append({
+                "tag": parent.name,
+                "id": (parent.get("id") or "")[:100],
+                "class": " ".join(parent.get("class") or [])[:160],
+                "onclick": (parent.get("onclick") or "")[:240],
+                "data": {
+                    key: str(value)[:160]
+                    for key, value in parent.attrs.items()
+                    if key.startswith("data-")
+                },
+            })
+            parent = parent.parent
         navigation_candidates.append({
             "label": label[:120],
             "control": element.name,
+            "id": (element.get("id") or "")[:100],
+            "class": " ".join(element.get("class") or [])[:160],
+            "href_attribute": href[:300] or None,
+            "onclick_attribute": onclick[:300] or None,
             "navigation_type": (
                 "same_agency_url" if safe_url else
                 "webforms_postback" if postback else
@@ -114,6 +135,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
             "url": safe_url,
             "postback_target": postback.group(1) if postback else None,
             "postback_argument": postback.group(2) if postback else None,
+            "parent_chain": parent_chain,
         })
         if safe_url:
             candidates[safe_url] = {"label": label[:120], "url": safe_url}
