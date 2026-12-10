@@ -36,6 +36,7 @@ SEARCH = """
   <select name="ctl00$PlaceHolderMain$ddlRecordType" id="recordType">
     <option>Building</option>
   </select>
+  <a id="ctl00_PlaceHolderMain_btnNewSearch" href="javascript:WebForm_DoPostBackWithOptions(new WebForm_PostBackOptions('ctl00$PlaceHolderMain$btnNewSearch','',true,'','',false,true))">Search</a>
   <button name="ctl00$PlaceHolderMain$btnSearch" type="submit">Search</button>
 </form>
 </body></html>
@@ -123,3 +124,13 @@ def test_public_search_postbacks_are_mapped_to_the_correct_modules():
         "Planning and Administrative Permits": "planningSearchTarget",
         "Building": "buildingSearchTarget",
     }
+
+
+
+def test_search_action_exposes_only_the_postback_target():
+    parsed = parse_portal_page(
+        "https://aca-prod.accela.com/HUMBOLDT/Cap/CapHome.aspx?module=Building",
+        SEARCH,
+    )
+    actions = [item for item in parsed["search_actions"] if item["label"] == "Search"]
+    assert any(item["postback_target"] == "ctl00$PlaceHolderMain$btnNewSearch" for item in actions)
