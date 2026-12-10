@@ -100,7 +100,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         onclick = (element.get("onclick") or "").strip()
         postback_source = href if href.lower().startswith("javascript:") else onclick
         postback = re.search(
-            r"__doPostBack\\('([^']+)','([^']*)'\\)",
+            r"__doPostBack\('([^']+)','([^']*)'\)",
         )
         safe_url = _same_agency_url(url, href) if href else None
         parent_chain = []
