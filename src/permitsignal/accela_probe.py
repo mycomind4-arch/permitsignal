@@ -188,6 +188,37 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         if safe_url:
             candidates[safe_url] = {"label": label[:120], "url": safe_url}
 
+    search_actions = []
+    for element in soup.find_all(["a", "button", "input"]):
+        label = re.sub(
+            r"\\s+", " ",
+            element.get_text(" ", strip=True) or element.get("value") or element.get("title") or "",
+        )
+        href = (element.get("href") or "").strip()
+        onclick = (element.get("onclick") or "").strip()
+        element_type = (element.get("type") or "").lower()
+        if "search" not in label.lower() and element_type not in {"submit", "image"}:
+            continue
+        source = href if href.lower().startswith("javascript:") else onclick
+        postback = re.search(r"__doPostBack\\('([^']+)','([^']*)'\\)", source)
+        webform = re.search(
+            r"WebForm_DoPostBackWithOptions\\(new WebForm_PostBackOptions\\('([^']+)'",
+            source,
+        )
+        search_actions.append({
+            "label": label[:100],
+            "control": element.name,
+            "id": (element.get("id") or "")[:120],
+            "name": (element.get("name") or "")[:160],
+            "type": element_type or None,
+            "href": href[:400] or None,
+            "onclick": onclick[:400] or None,
+            "postback_target": (
+                postback.group(1) if postback else webform.group(1) if webform else None
+            ),
+            "postback_argument": postback.group(2) if postback else None,
+        })
+
     is_portal = (
         "accela" in title.lower()
         or "citizen portal" in lowered
@@ -215,6 +246,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         "navigation_candidates": navigation_candidates,
         "tab_elements": tab_elements,
         "module_search_postbacks": module_search_postbacks(soup),
+        "search_actions": search_actions,
     }
 
 
