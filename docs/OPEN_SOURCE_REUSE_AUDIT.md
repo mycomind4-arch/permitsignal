@@ -203,6 +203,49 @@ This audit did not:
 - Independently rerun the upstream Accela scraper's test suite.
 - Merge PR #7, modify `main`, or deploy PermitSignal.
 
+## Humboldt Accela live validation and connector implementation
+
+**Validated on:** 2026-12-10  
+**Implementation branch:** `hardening/production-readiness-2026-12-08`
+
+The public portal was probed from GitHub Actions. The landing page returned HTTP 200. The probe identified the actual WebForms navigation targets for the public Building and Planning and Administrative Permits search screens, navigated to both screens, and verified their live search controls.
+
+A bounded date-range sample for **2026-12-03 through 2026-12-10** returned:
+
+| Public module | Portal total | Records parsed and saved | Pages fetched | Completeness |
+|---|---:|---:|---:|---|
+| Building | 28 | 28 | 3 | Complete |
+| Planning and Administrative Permits | 9 | 9 | 1 | Complete |
+| **Total** | **37** | **37** | **4** | **Complete** |
+
+The end-to-end GitHub Actions integration test completed successfully. It ran the CLI against an ephemeral SQLite database, parsed 37 records, and saved 37 evidence-linked opportunities. The workflow logs and artifacts contain aggregate counts and field metadata, not the individual permit records. The temporary database was not committed or deployed.
+
+### Implemented
+
+- `src/permitsignal/accela_probe.py`: bounded public portal discovery, module navigation, date-range probe, safe field-name reporting, response-size limits, same-host/agency-path redirect checks, and conservative request pacing.
+- `src/permitsignal/accela.py`: header-based record parsing, public detail-link resolution, date normalization, WebForms pagination, duplicate suppression, and portal-total completeness checks.
+- `src/permitsignal/models.py`: backward-compatible optional fields for external record ID, raw source status, record type, source system, filed date, expiration date, and parcel number.
+- `src/permitsignal/cli.py`: `run-accela` command that saves normalized records into the existing SQLite opportunity store.
+- `tests/test_accela_probe.py` and `tests/test_accela.py`: offline tests for portal structure, WebForms targets, date fields, result-grid mapping, pagination target parsing, evidence links, and opportunity conversion.
+- `.github/workflows/humboldt-accela-probe.yml` and `.github/workflows/humboldt-accela-ingest.yml`: manual-only live validation workflows.
+
+### Usage
+
+```bash
+permitsignal run-accela --module both
+```
+
+Defaults to the last seven days and up to ten result pages per module. Specify `--start-date`, `--end-date`, and `--max-pages` to narrow or extend the run. A capped portal total such as `100+` is not reported as complete; narrow the date window and rerun rather than treating partial results as exhaustive.
+
+### Remaining validation gates
+
+- Manually review at least 25 records for project relevance, source accuracy, duplicate behavior, and trade-match usefulness before using the results for outreach.
+- Confirm how often relevant permit details such as parcel number, applicant, contractor, project valuation, and square footage are exposed only on detail pages. The current connector uses the search grid and preserves those fields only when present there; it does not yet crawl detail pages.
+- Validate additional date windows and portal edge cases, including capped totals, empty results, and changed column labels.
+- Keep the connector manually invoked until source reliability and customer value are demonstrated. No recurring schedule or production deployment is enabled.
+
+The connector uses the Accela repository's reliability ideas but does not vendor or copy its code. The Municipal Permit Scraper remains a UI reference only.
+
 ## References
 
 - Humboldt County Accela Support Resources: https://humboldtgov.org/2430/Accela-Support-Resources
