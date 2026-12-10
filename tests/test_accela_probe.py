@@ -4,6 +4,8 @@ from permitsignal.accela_probe import parse_portal_page, _same_agency_url
 HOME = """
 <html><head><title>Accela Citizen Access</title></head><body>
 <h1>Welcome to the Citizen Portal</h1>
+<span id="ctl00_PlaceHolderMain_TabDataList_TabsDataList_ctl02_TabName">Building</span>
+<span id="ctl00_PlaceHolderMain_TabDataList_TabsDataList_ctl03_TabName">Planning and Administrative Permits</span>
 <a href="/HUMBOLDT/Cap/CapHome.aspx?TabName=Home&amp;module=Building">
   Building Search Applications
 </a>
@@ -95,3 +97,11 @@ def test_portal_reports_webforms_navigation_without_submitting_it():
     assert postbacks[0]["postback_target"] == "ctl00$HeaderNavigation$lnkBuilding"
     assert postbacks[0]["postback_argument"] == ""
     assert parsed["search_page_detected"] is False
+
+
+
+def test_portal_reports_tab_labels_for_webforms_module_mapping():
+    parsed = parse_portal_page("https://aca-prod.accela.com/HUMBOLDT/Default.aspx", HOME)
+    labels = {item["label"] for item in parsed["tab_elements"]}
+    assert "Building" in labels
+    assert "Planning and Administrative Permits" in labels
