@@ -148,7 +148,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         onclick = (element.get("onclick") or "").strip()
         postback_source = href if href.lower().startswith("javascript:") else onclick
         postback = re.search(
-            r"__doPostBack\('([^']+)','([^']*)'\)", postback_source
+        postback = re.search(r"__doPostBack\('([^']+)','([^']*)'\)", source)
         )
         safe_url = _same_agency_url(url, href) if href else None
         parent_chain = []
@@ -191,7 +191,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
     search_actions = []
     for element in soup.find_all(["a", "button", "input"]):
         label = re.sub(
-            r"\\s+", " ",
+            r"\s+", " ",
             element.get_text(" ", strip=True) or element.get("value") or element.get("title") or "",
         )
         href = (element.get("href") or "").strip()
@@ -200,9 +200,9 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         if "search" not in label.lower() and element_type not in {"submit", "image"}:
             continue
         source = href if href.lower().startswith("javascript:") else onclick
-        postback = re.search(r"__doPostBack\\('([^']+)','([^']*)'\\)", source)
+        postback = re.search(r"__doPostBack\('([^']+)','([^']*)'\)", source)
         webform = re.search(
-            r"WebForm_DoPostBackWithOptions\\(new WebForm_PostBackOptions\\('([^']+)'",
+            r"WebForm_DoPostBackWithOptions\(new WebForm_PostBackOptions\('([^']+)'",
             source,
         )
         search_actions.append({
