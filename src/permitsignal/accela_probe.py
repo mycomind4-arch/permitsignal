@@ -1,8 +1,8 @@
 """Read-only discovery probe for Humboldt County's public Accela portal.
 
-This module deliberately performs GET requests only. It discovers public search
-routes and reports form-control names without submitting searches, collecting
-permit records, or exposing hidden WebForms token values.
+The probe performs bounded GET requests and only the WebForms postbacks needed
+to navigate into the public Building and Planning search screens. It does not
+submit search criteria, collect permit records, or expose hidden token values.
 """
 from __future__ import annotations
 
@@ -62,6 +62,43 @@ def _control_metadata(form) -> list[dict[str, str]]:
     return controls
 
 
+def module_search_postbacks(soup: BeautifulSoup) -> list[dict[str, str]]:
+    """Resolve module labels to their public Search links and WebForms targets."""
+    results: list[dict[str, str]] = []
+    module_pattern = re.compile(
+        r"TabDataList_TabsDataList_ctl(\\d+)_lblModuleName$", re.I
+    )
+    for module_label in soup.find_all("span", id=module_pattern):
+        match = module_pattern.search(module_label.get("id", ""))
+        if not match:
+            continue
+        index = match.group(1)
+        module_name = re.sub(r"\\s+", " ", module_label.get_text(" ", strip=True))
+        container_id = (
+            f"ctl00_PlaceHolderMain_TabDataList_TabsDataList_ctl{index}_LinksDataList"
+        )
+        container = soup.find(id=container_id)
+        if not container:
+            continue
+        for link in container.find_all("a", href=True):
+            link_label = re.sub(r"\\s+", " ", link.get_text(" ", strip=True))
+            if not any(term in link_label.lower() for term in (
+                "search applications", "search cases", "search records",
+            )):
+                continue
+            postback = re.search(
+                r"__doPostBack\\('([^']+)','([^']*)'\\)", link.get("href", "")
+            )
+            if postback:
+                results.append({
+                    "module": module_name,
+                    "link_label": link_label,
+                    "target": postback.group(1),
+                    "argument": postback.group(2),
+                })
+    return results
+
+
 def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
     """Extract safe structural metadata; never return input values or page text."""
     soup = BeautifulSoup(html, "html.parser")
@@ -98,7 +135,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
     navigation_candidates: list[dict[str, str | None]] = []
     for element in soup.find_all(["a", "button", "input"]):
         label = re.sub(
-            r"\\s+", " ",
+            r"\s+", " ",
             element.get_text(" ", strip=True) or element.get("value") or element.get("title") or "",
         )
         lowered_label = label.lower()
@@ -177,6 +214,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         "candidate_search_links": sorted(candidates.values(), key=lambda item: item["label"]),
         "navigation_candidates": navigation_candidates,
         "tab_elements": tab_elements,
+        "module_search_postbacks": module_search_postbacks(soup),
     }
 
 
@@ -210,45 +248,63 @@ async def _read_bounded(client: httpx.AsyncClient, url: str) -> tuple[str, str, 
 
 
 async def probe_humboldt_portal() -> dict:
-    """GET the portal landing page and a few discovered public search pages."""
+    """Inspect the landing page, then navigate into two public search modules."""
     start = validate_public_url(PORTAL_HOME)
     timeout = httpx.Timeout(20.0, connect=10.0)
     limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
     headers = {"User-Agent": USER_AGENT, "Accept": "text/html"}
     pages: list[dict] = []
-    visited: set[str] = set()
-    queue = [start]
     errors: list[str] = []
 
     async with httpx.AsyncClient(timeout=timeout, limits=limits, headers=headers) as client:
-        while queue and len(pages) < MAX_PAGES:
-            requested = queue.pop(0)
-            if requested in visited:
-                continue
-            visited.add(requested)
-            try:
-                final_url, html, status = await _read_bounded(client, requested)
-                metadata = parse_portal_page(final_url, html, status)
-                pages.append(metadata)
-                for candidate in metadata["candidate_search_links"]:
-                    candidate_url = candidate["url"]
-                    if candidate_url not in visited and candidate_url not in queue:
-                        queue.append(candidate_url)
-            except Exception as exc:  # probe reports each page failure explicitly
-                errors.append(f"{requested}: {type(exc).__name__}: {exc}")
+        try:
+            landing_url, landing_html, landing_status = await _read_bounded(client, start)
+            landing = parse_portal_page(landing_url, landing_html, landing_status)
+            pages.append(landing)
+            if landing["error"]:
+                errors.append(f"{landing_url}: {landing['error']}")
+
+            targets = module_search_postbacks(BeautifulSoup(landing_html, "html.parser"))
+            wanted_modules = {"building", "planning and administrative permits"}
+            selected = [
+                item for item in targets if item["module"].strip().lower() in wanted_modules
+            ]
+            for item in selected[:2]:
+                try:
+                    page_url, page_html, status = await _submit_navigation_postback(
+                        client,
+                        landing_url,
+                        landing_html,
+                        item["target"],
+                        item["argument"],
+                    )
+                    metadata = parse_portal_page(page_url, page_html, status)
+                    metadata["navigated_module"] = item["module"]
+                    metadata["navigation_link"] = item["link_label"]
+                    pages.append(metadata)
+                    if metadata["error"]:
+                        errors.append(f"{page_url}: {metadata['error']}")
+                    if metadata["http_status"] >= 400:
+                        errors.append(f"{page_url}: HTTP {metadata['http_status']}")
+                except Exception as exc:
+                    errors.append(
+                        f"{item['module']}: {type(exc).__name__}: {exc}"
+                    )
+        except Exception as exc:
+            errors.append(f"{start}: {type(exc).__name__}: {exc}")
 
     portal_detected = any(page["portal_detected"] for page in pages)
     search_pages = sum(page["search_page_detected"] for page in pages)
     return {
         "jurisdiction": "Humboldt County, California",
-        "probe_mode": "read-only GET; no search forms submitted",
+        "probe_mode": "bounded GET plus public module-navigation postbacks; no search criteria submitted",
         "portal_home": PORTAL_HOME,
         "pages_checked": len(pages),
         "portal_detected": portal_detected,
         "search_pages_detected": search_pages,
         "pages": pages,
         "errors": errors,
-        "status": "success" if portal_detected and not errors else "needs_review",
+        "status": "success" if portal_detected and search_pages >= 1 and not errors else "needs_review",
     }
 
 
