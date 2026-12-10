@@ -20,7 +20,7 @@ from .security import validate_public_url
 PORTAL_HOME = "https://aca-prod.accela.com/HUMBOLDT/Default.aspx"
 PORTAL_HOST = "aca-prod.accela.com"
 AGENCY_PREFIX = "/HUMBOLDT/"
-MAX_PAGES = 5
+MAX_PAGES = 5  # Keep the discovery run deliberately small and sequential.
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 REDIRECT_LIMIT = 5
 USER_AGENT = "PermitSignal/0.2 (public records discovery; read-only)"
