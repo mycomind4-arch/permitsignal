@@ -66,14 +66,14 @@ def module_search_postbacks(soup: BeautifulSoup) -> list[dict[str, str]]:
     """Resolve module labels to their public Search links and WebForms targets."""
     results: list[dict[str, str]] = []
     module_pattern = re.compile(
-        r"TabDataList_TabsDataList_ctl(\\d+)_lblModuleName$", re.I
+        r"TabDataList_TabsDataList_ctl(\d+)_lblModuleName$", re.I
     )
     for module_label in soup.find_all("span", id=module_pattern):
         match = module_pattern.search(module_label.get("id", ""))
         if not match:
             continue
         index = match.group(1)
-        module_name = re.sub(r"\\s+", " ", module_label.get_text(" ", strip=True))
+        module_name = re.sub(r"\s+", " ", module_label.get_text(" ", strip=True))
         container_id = (
             f"ctl00_PlaceHolderMain_TabDataList_TabsDataList_ctl{index}_LinksDataList"
         )
@@ -81,13 +81,13 @@ def module_search_postbacks(soup: BeautifulSoup) -> list[dict[str, str]]:
         if not container:
             continue
         for link in container.find_all("a", href=True):
-            link_label = re.sub(r"\\s+", " ", link.get_text(" ", strip=True))
+            link_label = re.sub(r"\s+", " ", link.get_text(" ", strip=True))
             if not any(term in link_label.lower() for term in (
                 "search applications", "search cases", "search records",
             )):
                 continue
             postback = re.search(
-                r"__doPostBack\\('([^']+)','([^']*)'\\)", link.get("href", "")
+                r"__doPostBack\('([^']+)','([^']*)'\)", link.get("href", "")
             )
             if postback:
                 results.append({
