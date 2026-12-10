@@ -114,6 +114,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         "error": error_text[:300] or None,
         "forms": forms,
         "candidate_search_links": sorted(candidates.values(), key=lambda item: item["label"]),
+        "navigation_candidates": navigation_candidates,
     }
 
 
