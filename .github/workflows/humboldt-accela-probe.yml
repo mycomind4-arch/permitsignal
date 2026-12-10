@@ -2,12 +2,6 @@ name: Humboldt Accela Read-Only Probe
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["hardening/production-readiness-2026-12-08"]
-    paths:
-      - "src/permitsignal/accela_probe.py"
-      - "tests/test_accela_probe.py"
-      - ".github/workflows/humboldt-accela-probe.yml"
 
 permissions:
   contents: read
