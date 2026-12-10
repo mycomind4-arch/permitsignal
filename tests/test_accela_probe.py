@@ -162,9 +162,9 @@ def test_result_grid_summary_counts_rows_without_exposing_record_values():
     html = """
     <table id="ctl00_PlaceHolderMain_dgvPermitList_gdvPermitList">
       <tr><td>Showing 1-2 of 2 | Download results</td></tr>
-      <tr><th>Record Number</th><th>Date Opened</th><th>Record Type</th><th>Status</th><th>Address</th></tr>
-      <tr><td>BLD-SECRET-001</td><td>12/04/2026</td><td>Residential</td><td>Issued</td><td>100 Secret St</td></tr>
-      <tr><td>BLD-SECRET-002</td><td>12/05/2026</td><td>Commercial</td><td>Applied</td><td>200 Secret St</td></tr>
+      <tr><th>Record Number</th><th>Date Opened</th><th>Expiration Date</th><th>Record Type</th><th>Status</th><th>Address</th></tr>
+      <tr><td>BLD-SECRET-001</td><td>12/04/2026</td><td>12/04/2027</td><td>Residential</td><td>Issued</td><td>100 Secret St</td></tr>
+      <tr><td>BLD-SECRET-002</td><td>12/05/2026</td><td>12/05/2027</td><td>Commercial</td><td>Applied</td><td>200 Secret St</td></tr>
       <tr class="ACA_Table_Pages">
         <td colspan="5"><table class="aca_pagination">
           <tr><td><a href="javascript:__doPostBack('next','')">Next &gt;</a></td></tr>
@@ -179,6 +179,7 @@ def test_result_grid_summary_counts_rows_without_exposing_record_values():
     assert summary["mapped_columns"] == {
         "Record Number": "permit_number",
         "Date Opened": "file_date",
+        "Expiration Date": "expiration_date",
         "Record Type": "record_type",
         "Status": "status",
         "Address": "address",
