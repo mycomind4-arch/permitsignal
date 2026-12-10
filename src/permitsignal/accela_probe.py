@@ -83,6 +83,17 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
             "controls": _control_metadata(form),
         })
 
+    tab_elements = []
+    for element in soup.find_all(id=re.compile(r"TabDataList", re.I)):
+        label = re.sub(r"\\s+", " ", element.get_text(" ", strip=True))
+        if label:
+            tab_elements.append({
+                "tag": element.name,
+                "id": (element.get("id") or "")[:160],
+                "label": label[:180],
+                "class": " ".join(element.get("class") or [])[:160],
+            })
+
     candidates: dict[str, dict[str, str]] = {}
     navigation_candidates: list[dict[str, str | None]] = []
     for element in soup.find_all(["a", "button", "input"]):
@@ -165,6 +176,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         "forms": forms,
         "candidate_search_links": sorted(candidates.values(), key=lambda item: item["label"]),
         "navigation_candidates": navigation_candidates,
+        "tab_elements": tab_elements,
     }
 
 
