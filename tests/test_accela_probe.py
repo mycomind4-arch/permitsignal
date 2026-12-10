@@ -36,7 +36,7 @@ SEARCH = """
   <select name="ctl00$PlaceHolderMain$ddlRecordType" id="recordType">
     <option>Building</option>
   </select>
-  <a id="ctl00_PlaceHolderMain_btnNewSearch" href="javascript:WebForm_DoPostBackWithOptions(new WebForm_PostBackOptions('ctl00$PlaceHolderMain$btnNewSearch','',true,'','',false,true))">Search</a>
+  <a id="ctl00_PlaceHolderMain_btnNewSearch" href='javascript:WebForm_DoPostBackWithOptions(new WebForm_PostBackOptions("ctl00$PlaceHolderMain$btnNewSearch", "", true, "", "", false, true))'>Search</a>
   <button name="ctl00$PlaceHolderMain$btnSearch" type="submit">Search</button>
 </form>
 </body></html>
