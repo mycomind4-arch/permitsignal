@@ -1,4 +1,11 @@
-from permitsignal.accela_probe import parse_portal_page, _same_agency_url
+from datetime import date
+
+from permitsignal.accela_probe import (
+    _date_search_fields,
+    _same_agency_url,
+    _summarize_result_grid,
+    parse_portal_page,
+)
 
 
 HOME = """
@@ -134,3 +141,54 @@ def test_search_action_exposes_only_the_postback_target():
     )
     actions = [item for item in parsed["search_actions"] if item["label"] == "Search"]
     assert any(item["postback_target"] == "ctl00$PlaceHolderMain$btnNewSearch" for item in actions)
+
+
+
+def test_date_search_fields_use_live_form_names_and_format_dates():
+    fields = _date_search_fields(
+        SEARCH,
+        date(2026, 12, 3),
+        date(2026, 12, 10),
+    )
+    assert fields == {
+        "ctl00$PlaceHolderMain$generalSearchForm$txtGSStartDate": "12/03/2026",
+        "ctl00$PlaceHolderMain$generalSearchForm$txtGSEndDate": "12/10/2026",
+    }
+
+
+def test_result_grid_summary_counts_rows_without_exposing_record_values():
+    html = """
+    <table id="ctl00_PlaceHolderMain_dgvPermitList_gdvPermitList">
+      <tr><td>Showing 1-2 of 2 | Download results</td></tr>
+      <tr><th>Record Number</th><th>Date Opened</th><th>Record Type</th><th>Status</th><th>Address</th></tr>
+      <tr><td>BLD-SECRET-001</td><td>12/04/2026</td><td>Residential</td><td>Issued</td><td>100 Secret St</td></tr>
+      <tr><td>BLD-SECRET-002</td><td>12/05/2026</td><td>Commercial</td><td>Applied</td><td>200 Secret St</td></tr>
+      <tr class="ACA_Table_Pages">
+        <td colspan="5"><table class="aca_pagination">
+          <tr><td><a href="javascript:__doPostBack('next','')">Next &gt;</a></td></tr>
+        </table></td>
+      </tr>
+    </table>
+    """
+    summary = _summarize_result_grid(html)
+    assert summary["first_page_rows"] == 2
+    assert summary["portal_total"] == 2
+    assert summary["next_page_available"] is True
+    assert summary["mapped_columns"] == {
+        "Record Number": "permit_number",
+        "Date Opened": "file_date",
+        "Record Type": "record_type",
+        "Status": "status",
+        "Address": "address",
+    }
+    assert "BLD-SECRET-001" not in str(summary)
+    assert "Secret St" not in str(summary)
+
+
+def test_result_grid_reports_empty_search_without_inventing_records():
+    summary = _summarize_result_grid(
+        "<html><body>Your search returned no results. Please modify your search criteria.</body></html>"
+    )
+    assert summary["grid_found"] is False
+    assert summary["no_results_notice"] is True
+    assert summary["portal_total"] == 0
