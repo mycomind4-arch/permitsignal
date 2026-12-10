@@ -349,8 +349,8 @@ async def _submit_navigation_postback(
 def _date_search_fields(html: str, start: date, end: date) -> dict[str, str]:
     """Find the real date field names in the current module form."""
     soup = BeautifulSoup(html, "html.parser")
-    start_field = soup.find("input", name=re.compile(r"txtGSStartDate$"))
-    end_field = soup.find("input", name=re.compile(r"txtGSEndDate$"))
+    start_field = soup.find("input", attrs={"name": re.compile(r"txtGSStartDate$")})
+    end_field = soup.find("input", attrs={"name": re.compile(r"txtGSEndDate$")})
     if not start_field or not start_field.get("name"):
         raise PortalProbeError("Search form has no opening-date start field")
     if not end_field or not end_field.get("name"):
