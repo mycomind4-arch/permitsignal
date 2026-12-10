@@ -11,6 +11,9 @@ HOME = """
   Planning and Administrative Permits
 </a>
 <a href="https://example.com/evil">Building search</a>
+<a href="javascript:__doPostBack('ctl00$HeaderNavigation$lnkBuilding','')">
+  Building Search Applications
+</a>
 </body></html>
 """
 
@@ -79,3 +82,16 @@ def test_redirect_and_links_must_remain_inside_humboldt_agency_path():
         "https://aca-prod.accela.com/HUMBOLDT/Default.aspx",
         "/OTHER/Cap/CapHome.aspx",
     ) is None
+
+
+
+def test_portal_reports_webforms_navigation_without_submitting_it():
+    parsed = parse_portal_page("https://aca-prod.accela.com/HUMBOLDT/Default.aspx", HOME)
+    postbacks = [
+        item for item in parsed["navigation_candidates"]
+        if item["navigation_type"] == "webforms_postback"
+    ]
+    assert len(postbacks) == 1
+    assert postbacks[0]["postback_target"] == "ctl00$HeaderNavigation$lnkBuilding"
+    assert postbacks[0]["postback_argument"] == ""
+    assert parsed["search_page_detected"] is False
