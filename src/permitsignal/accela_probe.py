@@ -200,7 +200,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         source = href if href.lower().startswith("javascript:") else onclick
         postback = re.search(r"__doPostBack\('([^']+)','([^']*)'\)", source)
         webform = re.search(
-            r"WebForm_DoPostBackWithOptions\(new WebForm_PostBackOptions\('([^']+)'",
+            r"""WebForm_DoPostBackWithOptions\(new WebForm_PostBackOptions\(["']([^"']+)["']""",
             source,
         )
         search_actions.append({
