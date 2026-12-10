@@ -234,7 +234,7 @@ def _next_page_postback(html: str) -> tuple[str, str] | None:
         if "next" not in label and ">" not in label:
             continue
         match = re.search(
-            r"__doPostBack\\('([^']+)','([^']*)'\\)", link.get("href", "")
+            r"__doPostBack\('([^']+)','([^']*)'\)", link.get("href", "")
         )
         if match:
             return match.group(1), match.group(2)
@@ -286,7 +286,7 @@ async def search_humboldt_module(
         seen_ids: set[str] = set()
         first_summary: dict | None = None
         pages_fetched = 0
-        for page_number in range(max_pages):
+        for _ in range(max_pages):
             page_summary = _summarize_result_grid(result_html)
             if first_summary is None:
                 first_summary = page_summary
