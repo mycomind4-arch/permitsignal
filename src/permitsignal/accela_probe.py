@@ -400,9 +400,11 @@ def _summarize_result_grid(html: str) -> dict:
         "record number": "permit_number",
         "permit number": "permit_number",
         "record id": "permit_number",
-        "date": "file_date",
-        "opened": "file_date",
+        "application number": "permit_number",
+        "expiration date": "expiration_date",
         "file date": "file_date",
+        "opened": "file_date",
+        "date": "file_date",
         "record type": "record_type",
         "permit type": "record_type",
         "type": "record_type",
@@ -411,8 +413,13 @@ def _summarize_result_grid(html: str) -> dict:
         "project name": "project_name",
         "address": "address",
         "location": "address",
+        "parcel number": "parcel_number",
+        "apn": "parcel_number",
         "job value": "job_value",
         "valuation": "job_value",
+        "owner": "owner_name",
+        "applicant": "applicant",
+        "contractor": "contractor",
     }
     mapped: dict[str, str] = {}
     permit_index: int | None = None
