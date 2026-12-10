@@ -1,0 +1,37 @@
+name: Humboldt Accela Ingestion Integration Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["hardening/production-readiness-2026-12-08"]
+    paths:
+      - ".github/workflows/humboldt-accela-ingest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PERMITSIGNAL_DATABASE_PATH: ./tmp/permitsignal-accela-test.db
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PermitSignal
+        run: pip install .
+
+      - name: Ingest a bounded seven-day sample
+        run: |
+          start_date="$(date -u -d '7 days ago' +%F)"
+          end_date="$(date -u +%F)"
+          python -m permitsignal.cli run-accela \
+            --module both \
+            --start-date "$start_date" \
+            --end-date "$end_date" \
+            --max-pages 10
