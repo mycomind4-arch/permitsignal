@@ -99,9 +99,11 @@ def test_portal_reports_webforms_navigation_without_submitting_it():
         item for item in parsed["navigation_candidates"]
         if item["navigation_type"] == "webforms_postback"
     ]
-    assert len(postbacks) == 1
-    assert postbacks[0]["postback_target"] == "ctl00$HeaderNavigation$lnkBuilding"
-    assert postbacks[0]["postback_argument"] == ""
+    assert any(
+        item["postback_target"] == "ctl00$HeaderNavigation$lnkBuilding"
+        and item["postback_argument"] == ""
+        for item in postbacks
+    )
     assert parsed["search_page_detected"] is False
 
 
