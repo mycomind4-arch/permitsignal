@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 from datetime import date, timedelta
 from urllib.parse import urljoin, urlparse
 
@@ -23,7 +24,18 @@ AGENCY_PREFIX = "/HUMBOLDT/"
 MAX_PAGES = 5  # Keep the discovery run deliberately small and sequential.
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 REDIRECT_LIMIT = 5
-USER_AGENT = "PermitSignal/0.2 (public records discovery; read-only)"
+USER_AGENT = "PermitSignal/0.2 (public records research; no account access)"
+MIN_REQUEST_INTERVAL_SECONDS = 1.5
+_LAST_REQUEST_AT = 0.0
+
+
+async def _polite_wait() -> None:
+    """Keep sequential requests to the public ACA host at a conservative pace."""
+    global _LAST_REQUEST_AT
+    elapsed = time.monotonic() - _LAST_REQUEST_AT
+    if elapsed < MIN_REQUEST_INTERVAL_SECONDS:
+        await asyncio.sleep(MIN_REQUEST_INTERVAL_SECONDS - elapsed)
+    _LAST_REQUEST_AT = time.monotonic()
 
 
 class PortalProbeError(RuntimeError):
@@ -252,6 +264,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
 async def _read_bounded(client: httpx.AsyncClient, url: str) -> tuple[str, str, int]:
     current = validate_public_url(url)
     for _ in range(REDIRECT_LIMIT + 1):
+        await _polite_wait()
         async with client.stream("GET", current, follow_redirects=False) as response:
             if response.is_redirect:
                 location = response.headers.get("location")
@@ -314,6 +327,7 @@ async def _submit_navigation_postback(
     }
     redirect_to: str | None = None
     result: tuple[str, str, int] | None = None
+    await _polite_wait()
     async with client.stream(
         "POST", action, data=payload, headers=headers, follow_redirects=False
     ) as response:
