@@ -247,6 +247,71 @@ async def _read_bounded(client: httpx.AsyncClient, url: str) -> tuple[str, str, 
     raise PortalProbeError("Portal exceeded the redirect limit")
 
 
+async def _submit_navigation_postback(
+    client: httpx.AsyncClient,
+    page_url: str,
+    html: str,
+    target: str,
+    argument: str,
+) -> tuple[str, str, int]:
+    """Navigate to a public module search page without submitting search criteria."""
+    soup = BeautifulSoup(html, "html.parser")
+    form = soup.find("form")
+    if form is None:
+        raise PortalProbeError("Portal page did not contain a WebForms form")
+    action = _same_agency_url(page_url, form.get("action") or page_url)
+    if not action:
+        raise PortalProbeError("WebForms form action is outside the Humboldt ACA path")
+    action = validate_public_url(action)
+
+    payload: dict[str, str] = {}
+    for field in form.find_all("input", {"type": "hidden"}):
+        name = (field.get("name") or "").strip()
+        if name:
+            payload[name] = field.get("value", "")
+    payload["__EVENTTARGET"] = target
+    payload["__EVENTARGUMENT"] = argument
+
+    parsed_origin = urlparse(page_url)
+    headers = {
+        "Referer": page_url,
+        "Origin": f"{parsed_origin.scheme}://{parsed_origin.netloc}",
+        "Content-Type": "application/x-www-form-urlencoded",
+    }
+    redirect_to: str | None = None
+    result: tuple[str, str, int] | None = None
+    async with client.stream(
+        "POST", action, data=payload, headers=headers, follow_redirects=False
+    ) as response:
+        if response.is_redirect:
+            if response.status_code in {307, 308}:
+                raise PortalProbeError("Portal returned a method-preserving redirect")
+            location = response.headers.get("location")
+            redirect_to = _same_agency_url(action, location or "")
+            if not redirect_to:
+                raise PortalProbeError("WebForms navigation redirected outside Humboldt ACA")
+        else:
+            response.raise_for_status()
+            chunks: list[bytes] = []
+            total = 0
+            async for chunk in response.aiter_bytes():
+                total += len(chunk)
+                if total > MAX_RESPONSE_BYTES:
+                    raise PortalProbeError(
+                        f"Portal page exceeded the {MAX_RESPONSE_BYTES}-byte probe limit"
+                    )
+                chunks.append(chunk)
+            encoding = response.encoding or "utf-8"
+            body = b"".join(chunks).decode(encoding, errors="replace")
+            result = (str(response.url), body, response.status_code)
+
+    if redirect_to:
+        return await _read_bounded(client, validate_public_url(redirect_to))
+    if result is None:
+        raise PortalProbeError("WebForms navigation returned no response body")
+    return result
+
+
 async def probe_humboldt_portal() -> dict:
     """Inspect the landing page, then navigate into two public search modules."""
     start = validate_public_url(PORTAL_HOME)
@@ -314,7 +379,7 @@ async def _main() -> int:
     except Exception as exc:
         result = {
             "jurisdiction": "Humboldt County, California",
-            "probe_mode": "read-only GET; no search forms submitted",
+            "probe_mode": "bounded GET plus public module-navigation postbacks; no search criteria submitted",
             "status": "failed",
             "errors": [f"{type(exc).__name__}: {exc}"],
         }
