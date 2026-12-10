@@ -85,7 +85,7 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
 
     tab_elements = []
     for element in soup.find_all(id=re.compile(r"TabDataList", re.I)):
-        label = re.sub(r"\\s+", " ", element.get_text(" ", strip=True))
+        label = re.sub(r"\s+", " ", element.get_text(" ", strip=True))
         if label:
             tab_elements.append({
                 "tag": element.name,
