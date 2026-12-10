@@ -223,12 +223,36 @@ def record_to_opportunity(record: AccelaRecord, source: SourceSpec) -> Opportuni
     )
 
 
+def _next_page_postback(html: str) -> tuple[str, str] | None:
+    soup = BeautifulSoup(html, "html.parser")
+    table = soup.find("table", id=re.compile(r"gdvPermitList|dgvPermitList", re.I))
+    pager = table.find("table", class_="aca_pagination") if table else None
+    if not pager:
+        return None
+    for link in pager.find_all("a", href=True):
+        label = link.get_text(" ", strip=True).lower()
+        if "next" not in label and ">" not in label:
+            continue
+        match = re.search(
+            r"__doPostBack\\('([^']+)','([^']*)'\\)", link.get("href", "")
+        )
+        if match:
+            return match.group(1), match.group(2)
+    return None
+
+
 async def search_humboldt_module(
-    module: AccelaModule, start_date: date, end_date: date
+    module: AccelaModule,
+    start_date: date,
+    end_date: date,
+    max_pages: int = 10,
 ) -> tuple[list[AccelaRecord], dict]:
-    """Search a single public module for a date range; intentionally fetch page one only."""
+    """Search one public module and follow real WebForms pagination up to max_pages."""
     if start_date > end_date:
         raise ValueError("start_date must be on or before end_date")
+    if not 1 <= max_pages <= 100:
+        raise ValueError("max_pages must be between 1 and 100")
+
     timeout = httpx.Timeout(20.0, connect=10.0)
     limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
     headers = {"User-Agent": USER_AGENT, "Accept": "text/html"}
@@ -257,16 +281,50 @@ async def search_humboldt_module(
         )
         if result_status >= 400:
             raise AccelaParseError(f"Accela returned HTTP {result_status}")
-        summary = _summarize_result_grid(result_html)
-        records = parse_accela_grid(result_html, result_url, module)
-        total = summary.get("portal_total")
+
+        records: list[AccelaRecord] = []
+        seen_ids: set[str] = set()
+        first_summary: dict | None = None
+        pages_fetched = 0
+        for page_number in range(max_pages):
+            page_summary = _summarize_result_grid(result_html)
+            if first_summary is None:
+                first_summary = page_summary
+            page_records = parse_accela_grid(result_html, result_url, module)
+            for record in page_records:
+                if record.record_id not in seen_ids:
+                    seen_ids.add(record.record_id)
+                    records.append(record)
+            pages_fetched += 1
+
+            portal_total = first_summary.get("portal_total")
+            capped = first_summary.get("portal_total_capped", False)
+            if portal_total is not None and not capped and len(records) >= portal_total:
+                break
+            if not page_summary.get("next_page_available"):
+                break
+            next_target = _next_page_postback(result_html)
+            if not next_target:
+                break
+            result_url, result_html, result_status = await _submit_navigation_postback(
+                client, result_url, result_html, next_target[0], next_target[1]
+            )
+            if result_status >= 400:
+                raise AccelaParseError(f"Accela pagination returned HTTP {result_status}")
+
+        summary = first_summary or {}
+        portal_total = summary.get("portal_total")
         summary.update({
             "module": module,
             "start_date": start_date.isoformat(),
             "end_date": end_date.isoformat(),
-            "page_limit": 1,
+            "page_limit": max_pages,
+            "pages_fetched": pages_fetched,
             "records_parsed": len(records),
-            "complete": total is not None and not summary.get("portal_total_capped", False)
-            and len(records) == total,
+            "complete": (
+                portal_total is not None
+                and not summary.get("portal_total_capped", False)
+                and len(records) == portal_total
+            ),
         })
         return records, summary
