@@ -1,4 +1,5 @@
 from permitsignal.accela import (
+    _next_page_postback,
     parse_accela_grid,
     record_to_opportunity,
     source_for_module,
@@ -84,3 +85,22 @@ def test_planning_module_uses_planning_signal_and_distinct_source_id():
     )[0]
     opportunity = record_to_opportunity(record, source)
     assert opportunity.signal_type.value == "planning"
+
+
+
+def test_next_page_parser_extracts_real_webforms_target_and_argument():
+    html = """
+    <table id="ctl00_PlaceHolderMain_dgvPermitList_gdvPermitList">
+      <tr><th>Record Number</th></tr>
+      <tr><td>BLD-2026-001</td></tr>
+      <tr class="ACA_Table_Pages">
+        <td><table class="aca_pagination">
+          <tr><td><a href="javascript:__doPostBack('ctl00$PlaceHolderMain$gdvPermitList','Page$2')">Next &gt;</a></td></tr>
+        </table></td>
+      </tr>
+    </table>
+    """
+    assert _next_page_postback(html) == (
+        "ctl00$PlaceHolderMain$gdvPermitList",
+        "Page$2",
+    )
