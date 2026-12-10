@@ -40,6 +40,8 @@ SEARCH = """
   <input type="hidden" name="__VIEWSTATE" value="DO-NOT-EXPOSE-THIS">
   <input type="hidden" name="__EVENTVALIDATION" value="SECRET-TOKEN">
   <input type="text" name="ctl00$PlaceHolderMain$txtRecordNumber" id="recordNumber">
+  <input type="text" name="ctl00$PlaceHolderMain$generalSearchForm$txtGSStartDate" id="startDate">
+  <input type="text" name="ctl00$PlaceHolderMain$generalSearchForm$txtGSEndDate" id="endDate">
   <select name="ctl00$PlaceHolderMain$ddlRecordType" id="recordType">
     <option>Building</option>
   </select>
