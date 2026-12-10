@@ -86,7 +86,7 @@ def module_search_postbacks(soup: BeautifulSoup) -> list[dict[str, str]]:
                 "search applications", "search cases", "search records",
             )):
                 continue
-            r"__doPostBack\('([^']+)','([^']*)'\)", postback_source
+            postback = re.search(
                 r"__doPostBack\('([^']+)','([^']*)'\)", link.get("href", "")
             )
             if postback:
