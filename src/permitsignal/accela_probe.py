@@ -15,7 +15,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from bs4 import BeautifulSoup
 
-from .security import UnsafeTargetError, validate_public_url
+from .security import validate_public_url
 
 PORTAL_HOME = "https://aca-prod.accela.com/HUMBOLDT/Default.aspx"
 PORTAL_HOST = "aca-prod.accela.com"
@@ -37,10 +37,10 @@ def _same_agency_url(base_url: str, href: str) -> str | None:
         return None
     if not parsed.path.upper().startswith(AGENCY_PREFIX):
         return None
-    try:
-        return validate_public_url(absolute)
-    except UnsafeTargetError:
-        return None
+    # URL syntax and agency scope are checked here. DNS/public-address
+    # validation is deliberately deferred to the actual request so parsing
+    # saved HTML fixtures never depends on live DNS.
+    return absolute
 
 
 def _control_metadata(form) -> list[dict[str, str]]:
