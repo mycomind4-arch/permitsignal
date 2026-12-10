@@ -1,0 +1,81 @@
+from permitsignal.accela_probe import parse_portal_page, _same_agency_url
+
+
+HOME = """
+<html><head><title>Accela Citizen Access</title></head><body>
+<h1>Welcome to the Citizen Portal</h1>
+<a href="/HUMBOLDT/Cap/CapHome.aspx?TabName=Home&amp;module=Building">
+  Building Search Applications
+</a>
+<a href="/HUMBOLDT/Cap/CapHome.aspx?TabName=Home&amp;module=Planning">
+  Planning and Administrative Permits
+</a>
+<a href="https://example.com/evil">Building search</a>
+</body></html>
+"""
+
+
+SEARCH = """
+<html><head><title>Search for Records</title></head><body>
+<h1>Search for Records</h1>
+<form method="post" action="CapHome.aspx?module=Building">
+  <input type="hidden" name="__VIEWSTATE" value="DO-NOT-EXPOSE-THIS">
+  <input type="hidden" name="__EVENTVALIDATION" value="SECRET-TOKEN">
+  <input type="text" name="ctl00$PlaceHolderMain$txtRecordNumber" id="recordNumber">
+  <select name="ctl00$PlaceHolderMain$ddlRecordType" id="recordType">
+    <option>Building</option>
+  </select>
+  <button name="ctl00$PlaceHolderMain$btnSearch" type="submit">Search</button>
+</form>
+</body></html>
+"""
+
+
+def test_portal_page_discovers_only_same_agency_search_links():
+    parsed = parse_portal_page("https://aca-prod.accela.com/HUMBOLDT/Default.aspx", HOME)
+    assert parsed["portal_detected"] is True
+    assert len(parsed["candidate_search_links"]) == 2
+    assert all("/HUMBOLDT/" in item["url"] for item in parsed["candidate_search_links"])
+
+
+def test_search_page_reports_control_names_but_never_values():
+    parsed = parse_portal_page(
+        "https://aca-prod.accela.com/HUMBOLDT/Cap/CapHome.aspx?module=Building",
+        SEARCH,
+    )
+    assert parsed["search_page_detected"] is True
+    controls = parsed["forms"][0]["controls"]
+    names = {item["name"] for item in controls}
+    assert "__VIEWSTATE" in names
+    assert "ctl00$PlaceHolderMain$txtRecordNumber" in names
+    rendered = str(parsed)
+    assert "DO-NOT-EXPOSE-THIS" not in rendered
+    assert "SECRET-TOKEN" not in rendered
+
+
+def test_accela_error_page_is_flagged_even_when_http_200():
+    html = """
+    <html><body>
+      <span id="ctl00_PlaceHolderMain_systemErrorMessage_lblMessage">
+        Invalid Module param value
+      </span>
+    </body></html>
+    """
+    parsed = parse_portal_page("https://aca-prod.accela.com/HUMBOLDT/Default.aspx", html, 200)
+    assert parsed["http_status"] == 200
+    assert parsed["error"] == "Invalid Module param value"
+
+
+def test_redirect_and_links_must_remain_inside_humboldt_agency_path():
+    assert _same_agency_url(
+        "https://aca-prod.accela.com/HUMBOLDT/Default.aspx",
+        "/HUMBOLDT/Cap/CapHome.aspx?module=Building",
+    ) == "https://aca-prod.accela.com/HUMBOLDT/Cap/CapHome.aspx?module=Building"
+    assert _same_agency_url(
+        "https://aca-prod.accela.com/HUMBOLDT/Default.aspx",
+        "https://example.com/HUMBOLDT/Cap/CapHome.aspx",
+    ) is None
+    assert _same_agency_url(
+        "https://aca-prod.accela.com/HUMBOLDT/Default.aspx",
+        "/OTHER/Cap/CapHome.aspx",
+    ) is None

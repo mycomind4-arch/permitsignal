@@ -1,0 +1,211 @@
+"""Read-only discovery probe for Humboldt County's public Accela portal.
+
+This module deliberately performs GET requests only. It discovers public search
+routes and reports form-control names without submitting searches, collecting
+permit records, or exposing hidden WebForms token values.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import sys
+from urllib.parse import urljoin, urlparse
+
+import httpx
+from bs4 import BeautifulSoup
+
+from .security import UnsafeTargetError, validate_public_url
+
+PORTAL_HOME = "https://aca-prod.accela.com/HUMBOLDT/Default.aspx"
+PORTAL_HOST = "aca-prod.accela.com"
+AGENCY_PREFIX = "/HUMBOLDT/"
+MAX_PAGES = 5
+MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+REDIRECT_LIMIT = 5
+USER_AGENT = "PermitSignal/0.2 (public records discovery; read-only)"
+
+
+class PortalProbeError(RuntimeError):
+    """Raised when the public portal cannot be safely inspected."""
+
+
+def _same_agency_url(base_url: str, href: str) -> str | None:
+    absolute = urljoin(base_url, href)
+    parsed = urlparse(absolute)
+    if parsed.scheme != "https" or (parsed.hostname or "").lower() != PORTAL_HOST:
+        return None
+    if not parsed.path.upper().startswith(AGENCY_PREFIX):
+        return None
+    try:
+        return validate_public_url(absolute)
+    except UnsafeTargetError:
+        return None
+
+
+def _control_metadata(form) -> list[dict[str, str]]:
+    controls: list[dict[str, str]] = []
+    for element in form.find_all(["input", "select", "textarea", "button"]):
+        name = (element.get("name") or "").strip()
+        control_id = (element.get("id") or "").strip()
+        if not name and not control_id:
+            continue
+        item = {
+            "tag": element.name,
+            "name": name,
+            "id": control_id,
+        }
+        if element.name == "input":
+            item["type"] = (element.get("type") or "text").lower()
+        elif element.name == "button":
+            item["type"] = (element.get("type") or "submit").lower()
+        controls.append(item)
+    return controls
+
+
+def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
+    """Extract safe structural metadata; never return input values or page text."""
+    soup = BeautifulSoup(html, "html.parser")
+    title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    page_text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
+    lowered = page_text.lower()
+
+    error_node = soup.find(id=re.compile(r"systemErrorMessage_lblMessage$", re.I))
+    error_text = error_node.get_text(" ", strip=True) if error_node else ""
+    if not error_text and "an error has occurred" in lowered:
+        error_text = "Portal page contains an Accela error marker"
+
+    forms = []
+    for form in soup.find_all("form"):
+        action = _same_agency_url(url, form.get("action") or url)
+        forms.append({
+            "action": action,
+            "method": (form.get("method") or "get").lower(),
+            "controls": _control_metadata(form),
+        })
+
+    candidates: dict[str, dict[str, str]] = {}
+    for anchor in soup.find_all("a", href=True):
+        label = re.sub(r"\s+", " ", anchor.get_text(" ", strip=True))
+        lowered_label = label.lower()
+        if not any(term in lowered_label for term in (
+            "building", "planning", "search records", "search applications",
+        )):
+            continue
+        href = _same_agency_url(url, anchor["href"])
+        if href:
+            candidates[href] = {"label": label[:120], "url": href}
+
+    is_portal = (
+        "accela" in title.lower()
+        or "citizen portal" in lowered
+        or "citizen access" in lowered
+    )
+    is_search_page = any(term in lowered for term in (
+        "search for records", "search for projects", "search applications",
+    ))
+
+    return {
+        "url": url,
+        "http_status": status_code,
+        "title": title[:200],
+        "portal_detected": is_portal,
+        "search_page_detected": is_search_page,
+        "error": error_text[:300] or None,
+        "forms": forms,
+        "candidate_search_links": sorted(candidates.values(), key=lambda item: item["label"]),
+    }
+
+
+async def _read_bounded(client: httpx.AsyncClient, url: str) -> tuple[str, str, int]:
+    current = validate_public_url(url)
+    for _ in range(REDIRECT_LIMIT + 1):
+        async with client.stream("GET", current, follow_redirects=False) as response:
+            if response.is_redirect:
+                location = response.headers.get("location")
+                if not location:
+                    raise PortalProbeError("Portal redirect did not include a location")
+                next_url = _same_agency_url(current, location)
+                if not next_url:
+                    raise PortalProbeError("Portal redirected outside the Humboldt ACA host/path")
+                current = next_url
+                continue
+            response.raise_for_status()
+            chunks: list[bytes] = []
+            total = 0
+            async for chunk in response.aiter_bytes():
+                total += len(chunk)
+                if total > MAX_RESPONSE_BYTES:
+                    raise PortalProbeError(
+                        f"Portal page exceeded the {MAX_RESPONSE_BYTES}-byte probe limit"
+                    )
+                chunks.append(chunk)
+            encoding = response.encoding or "utf-8"
+            body = b"".join(chunks).decode(encoding, errors="replace")
+            return str(response.url), body, response.status_code
+    raise PortalProbeError("Portal exceeded the redirect limit")
+
+
+async def probe_humboldt_portal() -> dict:
+    """GET the portal landing page and a few discovered public search pages."""
+    start = validate_public_url(PORTAL_HOME)
+    timeout = httpx.Timeout(20.0, connect=10.0)
+    limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
+    headers = {"User-Agent": USER_AGENT, "Accept": "text/html"}
+    pages: list[dict] = []
+    visited: set[str] = set()
+    queue = [start]
+    errors: list[str] = []
+
+    async with httpx.AsyncClient(timeout=timeout, limits=limits, headers=headers) as client:
+        while queue and len(pages) < MAX_PAGES:
+            requested = queue.pop(0)
+            if requested in visited:
+                continue
+            visited.add(requested)
+            try:
+                final_url, html, status = await _read_bounded(client, requested)
+                metadata = parse_portal_page(final_url, html, status)
+                pages.append(metadata)
+                for candidate in metadata["candidate_search_links"]:
+                    candidate_url = candidate["url"]
+                    if candidate_url not in visited and candidate_url not in queue:
+                        queue.append(candidate_url)
+            except Exception as exc:  # probe reports each page failure explicitly
+                errors.append(f"{requested}: {type(exc).__name__}: {exc}")
+
+    portal_detected = any(page["portal_detected"] for page in pages)
+    search_pages = sum(page["search_page_detected"] for page in pages)
+    return {
+        "jurisdiction": "Humboldt County, California",
+        "probe_mode": "read-only GET; no search forms submitted",
+        "portal_home": PORTAL_HOME,
+        "pages_checked": len(pages),
+        "portal_detected": portal_detected,
+        "search_pages_detected": search_pages,
+        "pages": pages,
+        "errors": errors,
+        "status": "success" if portal_detected and not errors else "needs_review",
+    }
+
+
+async def _main() -> int:
+    try:
+        result = await probe_humboldt_portal()
+    except Exception as exc:
+        result = {
+            "jurisdiction": "Humboldt County, California",
+            "probe_mode": "read-only GET; no search forms submitted",
+            "status": "failed",
+            "errors": [f"{type(exc).__name__}: {exc}"],
+        }
+    print(json.dumps(result, indent=2))
+    return 0 if result["status"] == "success" else 1
+
+
+def main() -> None:
+    raise SystemExit(asyncio.run(_main()))
+
+
+if __name__ == "__main__":
+    main()

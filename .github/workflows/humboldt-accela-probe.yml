@@ -1,0 +1,53 @@
+name: Humboldt Accela Read-Only Probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["hardening/production-readiness-2026-12-08"]
+    paths:
+      - "src/permitsignal/accela_probe.py"
+      - "tests/test_accela_probe.py"
+      - ".github/workflows/humboldt-accela-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PermitSignal
+        run: pip install .
+
+      - name: Run bounded public portal probe
+        id: probe
+        shell: bash
+        run: |
+          set +e
+          python -m permitsignal.accela_probe > humboldt-accela-probe.json
+          status=$?
+          echo "probe_exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload probe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: humboldt-accela-read-only-probe-${{ github.run_id }}
+          path: humboldt-accela-probe.json
+          retention-days: 14
+
+      - name: Enforce probe result
+        if: always()
+        run: |
+          if [[ "${{ steps.probe.outputs.probe_exit_code }}" != "0" ]]; then
+            echo "The portal probe needs review. Inspect the uploaded JSON report."
+            exit 1
+          fi
