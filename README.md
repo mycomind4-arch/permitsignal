@@ -7,6 +7,14 @@ firms, and local sales teams.
 This repository contains a real ingestion and monitoring foundation. It does not ship mock
 opportunities. The included Humboldt County manifest points only to official public sources.
 
+## Product direction
+
+**PermitSignal sees opportunity before it becomes obvious — from first proposal to finished project.**
+
+The initial customer is a contractor seeking relevant work earlier and with less research effort. The initial pilot market is Humboldt County, California, with a measured path to broader California coverage. The long-term vision is a construction-development intelligence platform for contractors, suppliers, developers, investors, design firms, and other businesses.
+
+Read [docs/PRODUCT_VISION.md](docs/PRODUCT_VISION.md) before planning features or changing product scope. It is the strategic source of truth for the product promise, customer and market focus, capabilities, roadmap, integrity rules, and development guardrails. Proposed roadmap features must not be described as implemented until verified.
+
 ## What works
 
 - Safe crawling of authorized public HTTP and HTTPS hosts, including redirect validation
@@ -75,7 +83,6 @@ risk.
 Do not expand nationally yet. Run the Humboldt sources, review the first 25 results, and recruit
 three local users in one high-value segment. The product earns the next build only after users
 confirm that the alerts are earlier or easier to act on than their current process.
-
 
 ## Local development
 
