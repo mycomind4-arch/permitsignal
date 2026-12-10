@@ -85,25 +85,54 @@ def parse_portal_page(url: str, html: str, status_code: int = 200) -> dict:
         })
 
     candidates: dict[str, dict[str, str]] = {}
-    for anchor in soup.find_all("a", href=True):
-        label = re.sub(r"\s+", " ", anchor.get_text(" ", strip=True))
+    navigation_candidates: list[dict[str, str | None]] = []
+    for element in soup.find_all(["a", "button", "input"]):
+        label = re.sub(
+            r"\\s+", " ",
+            element.get_text(" ", strip=True) or element.get("value") or element.get("title") or "",
+        )
         lowered_label = label.lower()
         if not any(term in lowered_label for term in (
             "building", "planning", "search records", "search applications",
         )):
             continue
-        href = _same_agency_url(url, anchor["href"])
-        if href:
-            candidates[href] = {"label": label[:120], "url": href}
+
+        href = (element.get("href") or "").strip()
+        onclick = (element.get("onclick") or "").strip()
+        postback_source = href if href.lower().startswith("javascript:") else onclick
+        postback = re.search(
+            r"__doPostBack\\('([^']+)','([^']*)'\\)", postback_source
+        )
+        safe_url = _same_agency_url(url, href) if href else None
+        navigation_candidates.append({
+            "label": label[:120],
+            "control": element.name,
+            "navigation_type": (
+                "same_agency_url" if safe_url else
+                "webforms_postback" if postback else
+                "other"
+            ),
+            "url": safe_url,
+            "postback_target": postback.group(1) if postback else None,
+            "postback_argument": postback.group(2) if postback else None,
+        })
+        if safe_url:
+            candidates[safe_url] = {"label": label[:120], "url": safe_url}
 
     is_portal = (
         "accela" in title.lower()
         or "citizen portal" in lowered
         or "citizen access" in lowered
     )
-    is_search_page = any(term in lowered for term in (
-        "search for records", "search for projects", "search applications",
-    ))
+    is_search_page = (
+        "search for records" in lowered
+        or "search for projects" in lowered
+        or any(
+            "txtgsstartdate" in control["name"].lower()
+            or "txtrecordnumber" in control["name"].lower()
+            for form in forms for control in form["controls"]
+        )
+    )
 
     return {
         "url": url,
