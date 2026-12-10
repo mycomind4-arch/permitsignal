@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from datetime import date, timedelta
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -283,6 +284,7 @@ async def _submit_navigation_postback(
     html: str,
     target: str,
     argument: str,
+    extra_fields: dict[str, str] | None = None,
 ) -> tuple[str, str, int]:
     """Navigate to a public module search page without submitting search criteria."""
     soup = BeautifulSoup(html, "html.parser")
@@ -301,6 +303,8 @@ async def _submit_navigation_postback(
             payload[name] = field.get("value", "")
     payload["__EVENTTARGET"] = target
     payload["__EVENTARGUMENT"] = argument
+    if extra_fields:
+        payload.update(extra_fields)
 
     parsed_origin = urlparse(page_url)
     headers = {
@@ -342,14 +346,133 @@ async def _submit_navigation_postback(
     return result
 
 
+def _date_search_fields(html: str, start: date, end: date) -> dict[str, str]:
+    """Find the real date field names in the current module form."""
+    soup = BeautifulSoup(html, "html.parser")
+    start_field = soup.find("input", name=re.compile(r"txtGSStartDate$"))
+    end_field = soup.find("input", name=re.compile(r"txtGSEndDate$"))
+    if not start_field or not start_field.get("name"):
+        raise PortalProbeError("Search form has no opening-date start field")
+    if not end_field or not end_field.get("name"):
+        raise PortalProbeError("Search form has no opening-date end field")
+    return {
+        start_field["name"]: start.strftime("%m/%d/%Y"),
+        end_field["name"]: end.strftime("%m/%d/%Y"),
+    }
+
+
+def _summarize_result_grid(html: str) -> dict:
+    """Return counts and column mapping only; never return individual record data."""
+    soup = BeautifulSoup(html, "html.parser")
+    table = soup.find("table", id=re.compile(r"gdvPermitList|dgvPermitList", re.I))
+    if table is None:
+        no_results = "your search returned no results" in soup.get_text(" ", strip=True).lower()
+        return {
+            "grid_found": False,
+            "no_results_notice": no_results,
+            "first_page_rows": 0,
+            "portal_total": 0 if no_results else None,
+            "portal_total_capped": False,
+            "header_columns": [],
+            "mapped_columns": {},
+            "next_page_available": False,
+        }
+
+    header = next((row for row in table.find_all("tr") if row.find("th")), None)
+    if header is None:
+        return {
+            "grid_found": True,
+            "no_results_notice": False,
+            "first_page_rows": 0,
+            "portal_total": None,
+            "portal_total_capped": False,
+            "header_columns": [],
+            "mapped_columns": {},
+            "next_page_available": False,
+            "parse_warning": "Result grid did not contain a header row",
+        }
+
+    headers = [
+        re.sub(r"\s+", " ", cell.get_text(" ", strip=True)).strip()
+        for cell in header.find_all(["th", "td"])
+    ]
+    needles = {
+        "record number": "permit_number",
+        "permit number": "permit_number",
+        "record id": "permit_number",
+        "date": "file_date",
+        "opened": "file_date",
+        "file date": "file_date",
+        "record type": "record_type",
+        "permit type": "record_type",
+        "type": "record_type",
+        "status": "status",
+        "description": "description",
+        "project name": "project_name",
+        "address": "address",
+        "location": "address",
+        "job value": "job_value",
+        "valuation": "job_value",
+    }
+    mapped: dict[str, str] = {}
+    permit_index: int | None = None
+    for index, label in enumerate(headers):
+        lowered = label.lower()
+        for needle, target in needles.items():
+            if needle in lowered:
+                mapped[label] = target
+                if target == "permit_number" and permit_index is None:
+                    permit_index = index
+                break
+
+    rows = header.find_next_siblings("tr")
+    record_rows = []
+    for row in rows:
+        classes = row.get("class") or []
+        if "ACA_Table_Pages" in classes or row.find("table", class_="aca_pagination"):
+            continue
+        cells = row.find_all("td")
+        if permit_index is None or permit_index >= len(cells):
+            continue
+        if cells[permit_index].get_text(" ", strip=True):
+            record_rows.append(row)
+
+    toolbar_text = table.find("tr").get_text(" ", strip=True) if table.find("tr") else ""
+    total_match = re.search(r"of\s+([\d,]+)(\+?)", toolbar_text, re.I)
+    portal_total = int(total_match.group(1).replace(",", "")) if total_match else None
+    total_capped = bool(total_match and total_match.group(2))
+    pager = table.find("table", class_="aca_pagination")
+    next_page_available = bool(
+        pager and any(
+            "next" in link.get_text(" ", strip=True).lower()
+            for link in pager.find_all("a", href=True)
+        )
+    )
+    return {
+        "grid_found": True,
+        "no_results_notice": False,
+        "grid_id": table.get("id"),
+        "first_page_rows": len(record_rows),
+        "portal_total": portal_total,
+        "portal_total_capped": total_capped,
+        "header_columns": headers,
+        "mapped_columns": mapped,
+        "record_identifier_column_present": permit_index is not None,
+        "next_page_available": next_page_available,
+        "page_limit": 1,
+    }
+
+
 async def probe_humboldt_portal() -> dict:
-    """Inspect the landing page, then navigate into two public search modules."""
+    """Inspect two public modules and sample one bounded date window per module."""
     start = validate_public_url(PORTAL_HOME)
     timeout = httpx.Timeout(20.0, connect=10.0)
     limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
     headers = {"User-Agent": USER_AGENT, "Accept": "text/html"}
     pages: list[dict] = []
     errors: list[str] = []
+    end_date = date.today()
+    start_date = end_date - timedelta(days=7)
 
     async with httpx.AsyncClient(timeout=timeout, limits=limits, headers=headers) as client:
         try:
@@ -367,11 +490,7 @@ async def probe_humboldt_portal() -> dict:
             for item in selected[:2]:
                 try:
                     page_url, page_html, status = await _submit_navigation_postback(
-                        client,
-                        landing_url,
-                        landing_html,
-                        item["target"],
-                        item["argument"],
+                        client, landing_url, landing_html, item["target"], item["argument"]
                     )
                     metadata = parse_portal_page(page_url, page_html, status)
                     metadata["navigated_module"] = item["module"]
@@ -379,27 +498,74 @@ async def probe_humboldt_portal() -> dict:
                     pages.append(metadata)
                     if metadata["error"]:
                         errors.append(f"{page_url}: {metadata['error']}")
-                    if metadata["http_status"] >= 400:
-                        errors.append(f"{page_url}: HTTP {metadata['http_status']}")
-                except Exception as exc:
-                    errors.append(
-                        f"{item['module']}: {type(exc).__name__}: {exc}"
+                        continue
+
+                    search_action = next(
+                        (
+                            action for action in metadata["search_actions"]
+                            if action["id"] == "ctl00_PlaceHolderMain_btnNewSearch"
+                            and action["postback_target"]
+                        ),
+                        None,
                     )
+                    if not search_action:
+                        errors.append(f"{item['module']}: public Search action target not found")
+                        continue
+
+                    date_fields = _date_search_fields(page_html, start_date, end_date)
+                    result_url, result_html, result_status = await _submit_navigation_postback(
+                        client,
+                        page_url,
+                        page_html,
+                        search_action["postback_target"],
+                        search_action.get("postback_argument") or "",
+                        extra_fields=date_fields,
+                    )
+                    summary = _summarize_result_grid(result_html)
+                    result_metadata = {
+                        "url": result_url,
+                        "http_status": result_status,
+                        "navigated_module": item["module"],
+                        "sample_search": {
+                            "start_date": start_date.isoformat(),
+                            "end_date": end_date.isoformat(),
+                            "criteria": "opening date range only",
+                            "page_limit": 1,
+                            **summary,
+                        },
+                    }
+                    pages.append(result_metadata)
+                    if result_status >= 400:
+                        errors.append(f"{result_url}: HTTP {result_status}")
+                    if summary.get("parse_warning"):
+                        errors.append(f"{item['module']}: {summary['parse_warning']}")
+                    if summary.get("grid_found") and not summary.get(
+                        "record_identifier_column_present", False
+                    ):
+                        errors.append(f"{item['module']}: result grid has no mapped record identifier")
+                except Exception as exc:
+                    errors.append(f"{item['module']}: {type(exc).__name__}: {exc}")
         except Exception as exc:
             errors.append(f"{start}: {type(exc).__name__}: {exc}")
 
-    portal_detected = any(page["portal_detected"] for page in pages)
-    search_pages = sum(page["search_page_detected"] for page in pages)
+    portal_detected = any(page.get("portal_detected") for page in pages)
+    search_pages = sum(page.get("search_page_detected", False) for page in pages)
+    sampled_modules = sum("sample_search" in page for page in pages)
     return {
         "jurisdiction": "Humboldt County, California",
-        "probe_mode": "bounded GET plus public module-navigation postbacks; no search criteria submitted",
+        "probe_mode": "bounded GET, public module navigation, and one first-page date-range sample per module",
         "portal_home": PORTAL_HOME,
+        "sample_date_range": {
+            "start": start_date.isoformat(),
+            "end": end_date.isoformat(),
+        },
         "pages_checked": len(pages),
         "portal_detected": portal_detected,
         "search_pages_detected": search_pages,
+        "modules_sampled": sampled_modules,
         "pages": pages,
         "errors": errors,
-        "status": "success" if portal_detected and search_pages >= 1 and not errors else "needs_review",
+        "status": "success" if portal_detected and sampled_modules == 2 and not errors else "needs_review",
     }
 
 
@@ -409,7 +575,7 @@ async def _main() -> int:
     except Exception as exc:
         result = {
             "jurisdiction": "Humboldt County, California",
-            "probe_mode": "bounded GET plus public module-navigation postbacks; no search criteria submitted",
+            "probe_mode": "bounded GET, public module navigation, and one first-page date-range sample per module",
             "status": "failed",
             "errors": [f"{type(exc).__name__}: {exc}"],
         }
