@@ -14,9 +14,9 @@ from permitsignal.accela import record_to_opportunity, search_humboldt_module, s
 def safe_text(value: str | None, limit: int = 420) -> str | None:
     if not value:
         return None
-    value = re.sub(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", "[email redacted]", value)
-    value = re.sub(r"\\b(?:\\+?1[-.\\s]?)?\\(?\\d{3}\\)?[-.\\s]\\d{3}[-.\\s]\\d{4}\\b", "[phone redacted]", value)
-    value = re.sub(r"\\s+", " ", value).strip()
+    value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "[email redacted]", value)
+    value = re.sub(r"\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b", "[phone redacted]", value)
+    value = re.sub(r"\s+", " ", value).strip()
     return value[:limit]
 
 
@@ -70,7 +70,7 @@ async def main() -> int:
         "privacy_note": "Applicant/owner fields, parcel numbers, and full addresses are excluded. Email addresses and phone numbers in text excerpts are redacted.",
         "review_note": "This is a review sample, not a completeness claim. Check relevance and trade labels against each public evidence page.",
     }
-    Path(args.output).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    Path(args.output).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({
         "output": args.output,
         "sample_count": payload["sample_count"],
