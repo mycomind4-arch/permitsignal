@@ -86,6 +86,14 @@ class Opportunity(BaseModel):
     developer: str | None = None
     architect: str | None = None
     contractor: str | None = None
+    # Source-record facts kept separate from inferred opportunity phase/matching.
+    external_record_id: str | None = None
+    raw_record_status: str | None = None
+    record_type: str | None = None
+    source_system: str | None = None
+    filed_date: str | None = None
+    expiration_date: str | None = None
+    parcel_number: str | None = None
     project_value: int | None = Field(default=None, ge=0)
     units: int | None = Field(default=None, ge=0)
     square_feet: int | None = Field(default=None, ge=0)

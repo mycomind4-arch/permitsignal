@@ -1,6 +1,7 @@
-from contextlib import asynccontextmanager
 import csv
+from contextlib import asynccontextmanager
 import io
+import logging
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
@@ -15,6 +16,7 @@ from .pipeline import IngestionPipeline
 from .store import Store
 
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 store = Store(settings.database_path)
 pipeline = IngestionPipeline(settings, store)
@@ -33,17 +35,38 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-API-Key"],
+        allow_credentials=False,
+        max_age=600,
+    )
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if settings.production:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
 
 
 async def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
     if settings.api_key and x_api_key != settings.api_key:
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
+
+
+def _safe_csv_value(value):
+    if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -68,8 +91,9 @@ async def ingest(request: IngestRequest) -> IngestResponse:
         return await pipeline.run(request)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception:
+        logger.exception("Ingestion failed for source %s", request.source.id)
+        raise HTTPException(status_code=502, detail="Ingestion failed; check server logs") from None
 
 
 @app.get("/v1/opportunities", dependencies=[Depends(require_api_key)])
@@ -94,8 +118,15 @@ async def opportunity_export(limit: int = Query(default=500, ge=1, le=5000)) -> 
     stream = io.StringIO()
     writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore")
     writer.writeheader()
-    writer.writerows(items)
-    return Response(stream.getvalue(), media_type="text/csv")
+    writer.writerows(
+        {key: _safe_csv_value(value) for key, value in item.items()}
+        for item in items
+    )
+    return Response(
+        stream.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="permitsignal-opportunities.csv"'},
+    )
 
 
 @app.get("/v1/runs", dependencies=[Depends(require_api_key)])

@@ -7,6 +7,14 @@ firms, and local sales teams.
 This repository contains a real ingestion and monitoring foundation. It does not ship mock
 opportunities. The included Humboldt County manifest points only to official public sources.
 
+## Product direction
+
+**PermitSignal sees opportunity before it becomes obvious — from first proposal to finished project.**
+
+The initial customer is a contractor seeking relevant work earlier and with less research effort. The initial pilot market is Humboldt County, California, with a measured path to broader California coverage. The long-term vision is a construction-development intelligence platform for contractors, suppliers, developers, investors, design firms, and other businesses.
+
+Read [docs/PRODUCT_VISION.md](docs/PRODUCT_VISION.md) before planning features or changing product scope. It is the strategic source of truth for the product promise, customer and market focus, capabilities, roadmap, integrity rules, and development guardrails. Proposed roadmap features must not be described as implemented until verified.
+
 ## What works
 
 - Safe crawling of authorized public HTTP and HTTPS hosts, including redirect validation
@@ -19,6 +27,7 @@ opportunities. The included Humboldt County manifest points only to official pub
 - SQLite persistence for sources, documents, opportunities, change events, and monitored runs
 - API-key protection in production, CSV export, run history, source inventory, and statistics
 - A repeatable CLI suitable for cron or a managed scheduler
+- A Humboldt-specific Accela connector for public Building and Planning records, including WebForms navigation, date-window search, header-based parsing, pagination, and completeness reporting
 - Docker deployment and tests covering extraction, source security, hashing, and change detection
 
 PaddleOCR is recorded as an optional engine but is deliberately not invoked until confidence and
@@ -51,6 +60,42 @@ curl http://localhost:8000/v1/opportunities.csv
 curl http://localhost:8000/v1/runs
 ```
 
+## Humboldt Accela connector
+
+The public Accela connector searches the Humboldt County Building and Planning and
+Administrative Permits modules. It uses anonymous public search only; it does not access
+account-only documents or submit payment or application actions.
+
+Run both modules for the most recent seven days:
+
+```bash
+permitsignal run-accela --module both
+```
+
+Or use Docker:
+
+```bash
+docker compose run --rm api permitsignal run-accela --module both
+```
+
+Options:
+
+- `--module building|planning|both` (default: `both`)
+- `--start-date YYYY-MM-DD` and `--end-date YYYY-MM-DD` (default: last seven days)
+- `--max-pages N` (default: 10)
+
+The connector stores each normalized record as an evidence-linked opportunity and preserves
+the external record ID, raw portal status, record type, source system, filed date, expiration
+date, and parcel number when the public grid exposes it. It uses the record's public detail
+URL as evidence. It does not infer a project phase from the raw portal status.
+
+Each run prints counts and a completeness flag. If the portal caps its total (for example,
+`100+`) or the configured page limit is reached before all rows are collected, the run is
+marked incomplete rather than silently claiming full coverage. Narrow the date window and
+rerun when a capped result needs reconciliation.
+
+The connector is manually invoked; no recurring scrape schedule is enabled.
+
 ## API surface
 
 - `GET /health`
@@ -76,3 +121,24 @@ Do not expand nationally yet. Run the Humboldt sources, review the first 25 resu
 three local users in one high-value segment. The product earns the next build only after users
 confirm that the alerts are earlier or easier to act on than their current process.
 
+## Local development
+
+Docker and Docker Compose are required for the documented container workflow:
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Then open `http://localhost:8000`. API documentation is at `/docs`; health is at `/health`.
+The database is stored in the named `permitsignal_data` Docker volume.
+
+## Production configuration
+
+- Set `PERMITSIGNAL_ENV=production` and provide a unique, high-entropy `PERMITSIGNAL_API_KEY`.
+- Leave `PERMITSIGNAL_CORS_ORIGINS` empty when the browser UI is served by this API. If a separate UI is used, list only its exact HTTPS origin(s), comma-separated.
+- Do not expose the ingestion API directly to arbitrary internet clients. The current API-key model is a single shared credential, not per-user or per-organization authentication.
+- Enforce outbound network egress restrictions at the deployment/network layer. Application DNS validation is defense in depth and does not fully eliminate DNS-rebinding or time-of-check/time-of-use risks.
+- Configure durable database backups, restore testing, monitoring, rate limits, and an operational retention policy before handling customer data.
+
+See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the current release gate and known limitations.
