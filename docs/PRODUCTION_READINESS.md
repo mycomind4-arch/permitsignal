@@ -71,3 +71,13 @@ Canonical repository: `mycomind4-arch/permitsignal`
 - The dashboard now includes a Humboldt Accela panel with module, date-range, and page-limit controls, plus completion/partial status and a link to saved opportunities.
 - Local verification after this change: Ruff passed; 75 tests passed; Python compilation and inline JavaScript syntax checks passed. The dashboard-triggered live route has not yet been exercised against the production portal from a hosted deployment.
 - The dashboard action is protected by the same API-key dependency as other /v1 endpoints. Production hosting remains a separate release gate; no production service has been deployed.
+
+## Local dashboard/API end-to-end verification — 2026-12-13
+
+- Started the API and dashboard locally against a fresh temporary SQLite database at `/tmp/permitsignal-e2e.db`; no existing user database or production service was used.
+- Verified `/health` returns HTTP 200 and the dashboard root serves HTTP 200 with the Humboldt Accela control present.
+- Verified an unauthenticated `POST /v1/accela/run` is rejected with HTTP 401.
+- Executed the authenticated dashboard API route against the official Humboldt Accela public portal for 2026-12-06 through 2026-12-13, with a five-page cap per module.
+- Live result: Building 29/29 across 3 pages; Planning and Administrative Permits 7/7 across 1 page; 36 total records saved; both module searches reported complete.
+- Verified the saved 36 opportunities, two source definitions, two completed run-history entries, and aggregate dashboard statistics through the authenticated read APIs.
+- This is a successful local end-to-end API/data-path test, not a browser-automation test of clicking the control and not a hosted production deployment. A user-facing browser session must still enter its API key in the dashboard prompt.
