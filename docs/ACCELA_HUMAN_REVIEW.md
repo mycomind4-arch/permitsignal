@@ -4,7 +4,7 @@ The connector has passed a bounded live integration test. Before relying on its 
 
 ## Generate the sample
 
-In GitHub, open **Actions → Humboldt Accela Human Review Sample → Run workflow** on branch `hardening/production-readiness-2026-12-08`.
+In GitHub, open **Actions → Humboldt Accela Human Review Sample → Run workflow** on branch `main`.
 
 The manual-only workflow searches the prior seven days in the Humboldt County Building and Planning/Administrative Permits modules, then uploads a JSON artifact containing at most 25 records. The artifact expires after seven days. It does not write to the production database.
 
@@ -16,7 +16,7 @@ python scripts/build_accela_review_sample.py --days 7 --limit 25
 
 ## Data minimization
 
-The sample excludes applicant/owner fields, parcel numbers, and full addresses. Email addresses and phone numbers in text excerpts are redacted. It includes the public record reference and evidence URL so each classification can be checked against its source.
+The sample excludes applicant/owner fields, parcel numbers, and full addresses. Email addresses, phone numbers, address patterns, parcel identifiers, and labeled party fields in text excerpts are redacted. It includes the public record reference and evidence URL so each classification can be checked against its source.
 
 ## Review checklist
 

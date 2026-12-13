@@ -1,8 +1,6 @@
 from contextlib import asynccontextmanager
 import asyncio
-import csv
 import hmac
-import io
 import logging
 import os
 from pathlib import Path
@@ -14,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import get_settings
+from .csv_export import opportunities_to_csv
 from .engines import engine_availability
 from .models import HealthResponse, IngestRequest, IngestResponse, SignalType, SourceSpec
 from .pipeline import IngestionPipeline
@@ -129,24 +128,14 @@ async def opportunity_export(limit: int = Query(default=500, ge=1, le=5000)) -> 
         "parcel_number", "project_value", "units", "square_feet", "deadline", "phase",
         "confidence", "evidence_url", "last_seen_at",
     ]
-    stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore")
-    writer.writeheader()
-    writer.writerows({key: _csv_safe(value) for key, value in item.items()} for item in items)
     return Response(
-        stream.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="permitsignal-opportunities.csv"'},
+        opportunities_to_csv(items, fields),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="permitsignal-opportunities.csv"',
+            "Cache-Control": "no-store",
+        },
     )
-
-
-def _csv_safe(value):
-    if isinstance(value, str) and (value.startswith(("\t", "\r", "\n")) or value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@"))):
-        return "'" + value
-    return value
-
-
-_safe_csv_value = _csv_safe
 
 
 @app.get("/v1/runs", dependencies=[Depends(require_api_key)])

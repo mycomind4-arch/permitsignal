@@ -1,3 +1,5 @@
+> Historical baseline review from 2026-12-08. The current production pass and verified release gates are maintained in [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
+
 # PermitSignal production-readiness review
 
 **Review date:** 2026-12-08  

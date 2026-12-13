@@ -103,11 +103,11 @@ async def test_api_security_headers_and_production_auth(monkeypatch: pytest.Monk
 
 
 def test_csv_export_neutralizes_spreadsheet_formulas() -> None:
-    from permitsignal.api import _csv_safe
+    from permitsignal.csv_export import safe_csv_cell
 
-    assert _csv_safe("=HYPERLINK('https://evil.example')") == "'=HYPERLINK('https://evil.example')"
-    assert _csv_safe("  +1+1") == "'  +1+1"
-    assert _csv_safe("ordinary text") == "ordinary text"
+    assert safe_csv_cell("=HYPERLINK('https://evil.example')") == "'=HYPERLINK('https://evil.example')"
+    assert safe_csv_cell("  +1+1") == "'  +1+1"
+    assert safe_csv_cell("ordinary text") == "ordinary text"
 
 
 @pytest.mark.asyncio
