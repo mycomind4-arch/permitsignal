@@ -154,4 +154,14 @@ The database is stored in the named `permitsignal_data` Docker volume.
 - Enforce outbound network egress restrictions at the deployment/network layer. Application DNS validation is defense in depth and does not fully eliminate DNS-rebinding or time-of-check/time-of-use risks.
 - Configure durable database backups, restore testing, monitoring, rate limits, and an operational retention policy before handling customer data.
 
+For the current $0/month configuration, use the production-hardened local Compose file:
+
+```bash
+cp .env.example .env
+# Set a unique PERMITSIGNAL_API_KEY in .env (32+ characters).
+docker compose -f docker-compose.production.yml up -d --build
+```
+
+This stores SQLite in a persistent Docker volume on your own machine and binds the API to loopback only. It is not a public hosted service. See [ZERO_COST_LOCAL_DEPLOYMENT.md](docs/ZERO_COST_LOCAL_DEPLOYMENT.md) for backup and operating instructions. A hosted persistent disk is not included in the $0 plan.
+
 See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the current release gate and known limitations.

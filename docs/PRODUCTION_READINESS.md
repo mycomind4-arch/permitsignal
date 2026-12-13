@@ -81,3 +81,12 @@ Canonical repository: `mycomind4-arch/permitsignal`
 - Live result: Building 29/29 across 3 pages; Planning and Administrative Permits 7/7 across 1 page; 36 total records saved; both module searches reported complete.
 - Verified the saved 36 opportunities, two source definitions, two completed run-history entries, and aggregate dashboard statistics through the authenticated read APIs.
 - This is a successful local end-to-end API/data-path test, not a browser-automation test of clicking the control and not a hosted production deployment. A user-facing browser session must still enter its API key in the dashboard prompt.
+
+
+## Hosting decision — $0/month ceiling — 2026-12-13
+
+- User selected a $0/month hosting ceiling and SQLite with persistent storage. No paid resources or production cloud service are authorized.
+- Render's free web service does not provide persistent filesystem storage; persistent disks require a paid service. Therefore Render free tier is not a valid production host for this SQLite design.
+- Added `docker-compose.production.yml` for a production-mode local container with a required 32+ character API key, loopback-only binding, and a named Docker volume mounted at `/data`. The existing Dockerfile writes SQLite to `/data/permitsignal.db`.
+- Added `docs/ZERO_COST_LOCAL_DEPLOYMENT.md` with startup, persistence, backup, and hosting-boundary instructions. This costs $0 in additional hosting fees when run on existing user-owned hardware, but it is not public always-on hosting.
+- No Render service, disk, database, blueprint, or other paid resource was created. Any future public hosting proposal must show the complete current monthly cost and obtain explicit approval before resource creation.
