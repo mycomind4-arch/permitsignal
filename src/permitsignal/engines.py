@@ -2,7 +2,7 @@ import importlib.util
 import io
 from pathlib import Path
 import tempfile
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
@@ -10,7 +10,7 @@ from pypdf import PdfReader
 
 from .config import Settings
 from .models import CrawledDocument
-from .security import validate_public_url
+from .security import UnsafeTargetError, validate_public_url, validate_redirect_url
 
 
 def engine_availability() -> dict[str, bool]:
@@ -25,37 +25,74 @@ class DocumentTooLargeError(ValueError):
     pass
 
 
-class DocumentEngines:
-    def __init__(self, settings: Settings):
-        self.settings = settings
+class UnsupportedDocumentError(ValueError):
+    pass
 
-    async def _get(self, url: str) -> tuple[str, bytes, str]:
+
+class DocumentEngines:
+    def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
+        self.settings = settings
+        self.transport = transport
+
+    async def _get(self, url: str, allowed_hosts: set[str] | None = None) -> tuple[str, bytes, str]:
         current = validate_public_url(url)
+        if self.settings.production and urlparse(current).scheme != "https":
+            raise UnsafeTargetError("Production source URLs must use HTTPS")
+        initial_host = (urlparse(current).hostname or "").lower().rstrip(".")
+        hosts = {host.lower().rstrip(".") for host in allowed_hosts} if allowed_hosts else {initial_host}
+        if initial_host not in hosts:
+            raise UnsafeTargetError("Initial URL is outside the configured source hosts")
+        timeout = httpx.Timeout(self.settings.request_timeout_seconds, connect=10.0)
+        limits = httpx.Limits(max_connections=5, max_keepalive_connections=2)
         async with httpx.AsyncClient(
-            timeout=self.settings.request_timeout_seconds,
+            timeout=timeout,
+            limits=limits,
+            transport=self.transport,
             follow_redirects=False,
-            headers={"User-Agent": self.settings.user_agent},
+            headers={"User-Agent": self.settings.user_agent, "Accept": "text/html,application/xhtml+xml,text/plain,application/pdf,*/*;q=0.1"},
         ) as client:
             for _ in range(6):
-                response = await client.get(current)
-                if response.is_redirect:
-                    location = response.headers.get("location")
-                    if not location:
-                        raise httpx.HTTPError("Redirect response did not include a location")
-                    current = validate_public_url(urljoin(current, location))
-                    continue
-                response.raise_for_status()
-                body = response.content
-                if len(body) > self.settings.max_download_bytes:
-                    raise DocumentTooLargeError(
-                        f"Document exceeded {self.settings.max_download_bytes} bytes"
-                    )
-                return str(response.url), body, response.headers.get("content-type", "").lower()
+                async with client.stream("GET", current) as response:
+                    if response.is_redirect:
+                        location = response.headers.get("location")
+                        if not location:
+                            raise httpx.HTTPError("Redirect response did not include a location")
+                        current = validate_redirect_url(current, location, hosts)
+                        continue
+
+                    response.raise_for_status()
+                    content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                    content_length = response.headers.get("content-length")
+                    if content_length:
+                        try:
+                            declared_size = int(content_length)
+                        except ValueError as exc:
+                            raise httpx.HTTPError("Invalid Content-Length header") from exc
+                        if declared_size < 0:
+                            raise httpx.HTTPError("Invalid Content-Length header")
+                        if declared_size > self.settings.max_download_bytes:
+                            raise DocumentTooLargeError("Document exceeds the configured download limit")
+
+                    chunks: list[bytes] = []
+                    total = 0
+                    async for chunk in response.aiter_bytes():
+                        total += len(chunk)
+                        if total > self.settings.max_download_bytes:
+                            raise DocumentTooLargeError("Document exceeds the configured download limit")
+                        chunks.append(chunk)
+                    body = b"".join(chunks)
+                    final_url = str(response.url)
+                    path = urlparse(final_url).path.lower()
+                    is_pdf = content_type == "application/pdf" or path.endswith(".pdf")
+                    if not is_pdf and content_type not in {"text/html", "application/xhtml+xml", "text/plain", ""}:
+                        raise UnsupportedDocumentError(f"Unsupported content type: {content_type or 'unknown'}")
+                    return final_url, body, content_type or ("application/pdf" if is_pdf else "text/html")
         raise httpx.TooManyRedirects("More than five redirects")
 
-    async def crawl(self, url: str) -> CrawledDocument:
-        final_url, body, content_type = await self._get(url)
-        if "application/pdf" in content_type or final_url.lower().split("?", 1)[0].endswith(".pdf"):
+    async def crawl(self, url: str, allowed_hosts: set[str] | None = None) -> CrawledDocument:
+        final_url, body, content_type = await self._get(url, allowed_hosts)
+        is_pdf = "application/pdf" in content_type or urlparse(final_url).path.lower().endswith(".pdf")
+        if is_pdf:
             return await self._parse_pdf(final_url, body)
 
         soup = BeautifulSoup(body, "html.parser")
@@ -70,9 +107,9 @@ class DocumentEngines:
         text = "\n".join(line.strip() for line in soup.get_text("\n").splitlines() if line.strip())
         return CrawledDocument(
             url=final_url,
-            title=title,
+            title=title[:500],
             text=text,
-            content_type=content_type or "text/html",
+            content_type=content_type,
             discovered_links=sorted(links),
         )
 
@@ -96,4 +133,3 @@ class DocumentEngines:
             content_type="application/pdf",
             discovered_links=[],
         )
-

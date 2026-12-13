@@ -32,18 +32,34 @@ class Settings:
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
+    env = os.getenv("PERMITSIGNAL_ENV", "development").strip().lower()
+    if env not in {"development", "test", "production"}:
+        raise ValueError("PERMITSIGNAL_ENV must be development, test, or production")
+
     api_key = os.getenv("PERMITSIGNAL_API_KEY", "").strip() or None
-    settings = Settings(
-        env=os.getenv("PERMITSIGNAL_ENV", "development"),
+    if api_key and not api_key.isascii():
+        raise ValueError("PERMITSIGNAL_API_KEY must contain ASCII characters only")
+    if env == "production":
+        if not api_key:
+            raise RuntimeError("PERMITSIGNAL_API_KEY is required in production")
+        if len(api_key) < 32:
+            raise RuntimeError("PERMITSIGNAL_API_KEY must contain at least 32 characters")
+
+    user_agent = os.getenv("PERMITSIGNAL_USER_AGENT", "PermitSignal/0.3").strip()
+    if not user_agent:
+        raise ValueError("PERMITSIGNAL_USER_AGENT cannot be empty")
+
+    log_level = os.getenv("PERMITSIGNAL_LOG_LEVEL", "INFO").strip().upper()
+    if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+        raise ValueError("PERMITSIGNAL_LOG_LEVEL is invalid")
+
+    return Settings(
+        env=env,
         database_path=os.getenv("PERMITSIGNAL_DATABASE_PATH", "./permitsignal.db"),
         api_key=api_key,
         request_timeout_seconds=_integer("PERMITSIGNAL_REQUEST_TIMEOUT_SECONDS", 30),
-        user_agent=os.getenv("PERMITSIGNAL_USER_AGENT", "PermitSignal/0.2").strip(),
+        user_agent=user_agent,
         max_pages_per_run=_integer("PERMITSIGNAL_MAX_PAGES_PER_RUN", 25),
-        max_download_bytes=_integer("PERMITSIGNAL_MAX_DOWNLOAD_BYTES", 25 * 1024 * 1024),
-        log_level=os.getenv("PERMITSIGNAL_LOG_LEVEL", "INFO"),
+        max_download_bytes=_integer("PERMITSIGNAL_MAX_DOWNLOAD_BYTES", 25 * 1024 * 1024, 1024),
+        log_level=log_level,
     )
-    if settings.production and not settings.api_key:
-        raise RuntimeError("PERMITSIGNAL_API_KEY is required in production")
-    return settings
-

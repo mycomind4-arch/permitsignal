@@ -3,14 +3,17 @@ FROM python:3.11-slim
 ARG INSTALL_FULL_ENGINES=false
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    PERMITSIGNAL_ENV=production \
+    PERMITSIGNAL_DATABASE_PATH=/data/permitsignal.db \
+    PERMITSIGNAL_STATIC_DIR=/app/static
 
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl git \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md THIRD_PARTY_NOTICES.md ./
 COPY src ./src
 COPY sources ./sources
 COPY static ./static

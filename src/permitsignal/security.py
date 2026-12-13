@@ -15,8 +15,14 @@ def validate_public_url(url: str) -> str:
         raise UnsafeTargetError("URL must include a hostname")
     if parsed.username or parsed.password:
         raise UnsafeTargetError("URLs containing credentials are not allowed")
-    if parsed.port and parsed.port not in {80, 443}:
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise UnsafeTargetError("URL contains an invalid port") from exc
+    if port is not None and port not in {80, 443}:
         raise UnsafeTargetError("Only standard HTTP and HTTPS ports are allowed")
+    if (parsed.scheme == "http" and port == 443) or (parsed.scheme == "https" and port == 80):
+        raise UnsafeTargetError("URL scheme and port do not match")
 
     hostname = parsed.hostname.lower().rstrip(".")
     if hostname in {"localhost", "localhost.localdomain"} or hostname.endswith(".local"):
@@ -38,6 +44,17 @@ def validate_public_url(url: str) -> str:
         if not ipaddress.ip_address(address).is_global:
             raise UnsafeTargetError(f"Non-public network target is not allowed: {address}")
     return url
+
+
+def validate_redirect_url(current_url: str, target_url: str, allowed_hosts: set[str]) -> str:
+    current = urlparse(current_url)
+    target = urlparse(urljoin(current_url, target_url))
+    hostname = (target.hostname or "").lower().rstrip(".")
+    if hostname not in allowed_hosts:
+        raise UnsafeTargetError("Redirect left the configured source hosts")
+    if current.scheme == "https" and target.scheme != "https":
+        raise UnsafeTargetError("HTTPS redirects cannot downgrade to HTTP")
+    return validate_public_url(target.geturl())
 
 
 def allowed_source_hosts(urls: list[str]) -> set[str]:

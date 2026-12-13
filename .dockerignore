@@ -9,3 +9,16 @@ __pycache__
 .env
 permitsignal.db
 data/
+
+.venv
+venv
+build
+dist
+.mypy_cache
+.coverage
+.DS_Store
+tests
+docs
+.github
+llms.txt
+ECOSYSTEM.md

@@ -14,3 +14,9 @@ def test_source_normalizes_keywords() -> None:
     )
     assert source.keywords == ["bid", "permit"]
 
+
+
+def test_document_hash_includes_title_changes() -> None:
+    first = CrawledDocument(url="https://example.com", title="First title", text="same text", content_type="text/html")
+    second = CrawledDocument(url="https://example.com", title="Updated title", text="same text", content_type="text/html")
+    assert first.content_hash != second.content_hash

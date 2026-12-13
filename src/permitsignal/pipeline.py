@@ -23,7 +23,7 @@ class IngestionPipeline:
         source = request.source
         if not source.active:
             raise ValueError(f"Source {source.id} is inactive")
-        limit = min(request.max_pages or source.max_pages, self.settings.max_pages_per_run)
+        limit = min(request.max_pages or source.max_pages, source.max_pages, self.settings.max_pages_per_run)
         queue = [str(url) for url in source.urls]
         hosts = allowed_source_hosts(queue)
         seen: set[str] = set()
@@ -43,7 +43,7 @@ class IngestionPipeline:
                 continue
             seen.add(requested_url)
             try:
-                document = await self.engines.crawl(requested_url)
+                document = await self.engines.crawl(requested_url, allowed_hosts=hosts)
                 documents_processed += 1
                 _, changed = await self.store.save_document(source.id, document)
                 if not changed and not request.force:
@@ -66,7 +66,8 @@ class IngestionPipeline:
                     if link not in seen and link not in queue:
                         queue.append(link)
             except Exception as exc:
-                errors.append(f"{requested_url}: {type(exc).__name__}: {exc}")
+                host = urlparse(requested_url).hostname or "configured source"
+                errors.append(f"{host}: {type(exc).__name__}")
 
         unique = {item.id: item for item in opportunities}
         results = list(unique.values())

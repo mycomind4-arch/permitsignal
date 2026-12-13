@@ -69,7 +69,9 @@ class CrawledDocument(BaseModel):
     @property
     def content_hash(self) -> str:
         normalized = re.sub(r"\s+", " ", self.text).strip()
-        return sha256(normalized.encode("utf-8")).hexdigest()
+        title = re.sub(r"\s+", " ", self.title).strip()
+        material = f"{title}\n{normalized}"
+        return sha256(material.encode("utf-8")).hexdigest()
 
 
 class Opportunity(BaseModel):

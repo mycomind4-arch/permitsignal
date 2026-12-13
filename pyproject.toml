@@ -1,19 +1,19 @@
 [build-system]
-requires = ["setuptools==80.9.0", "wheel==0.46.1"]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "permitsignal"
-version = "0.2.0"
+version = "0.3.0"
 description = "Evidence-linked local permit, planning, and public opportunity intelligence"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "beautifulsoup4==4.13.4",
-  "fastapi==0.116.1",
+  "fastapi==0.168.0",
   "httpx==0.28.1",
   "pydantic==2.11.7",
-  "pypdf==6.0.0",
+  "pypdf==7.3.1",
   "uvicorn[standard]==0.35.0"
 ]
 
@@ -24,9 +24,10 @@ engines = [
   "paddleocr @ git+https://github.com/PaddlePaddle/PaddleOCR.git@211989f046cc1878460f9e65574690c00a127a1a"
 ]
 dev = [
-  "pytest==8.4.1",
-  "pytest-asyncio==1.1.0",
-  "ruff==0.12.7"
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "ruff==0.12.7",
+  "pip-audit==2.10.1"
 ]
 
 [project.scripts]
@@ -35,9 +36,13 @@ permitsignal = "permitsignal.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.data-files]
+"share/permitsignal/static" = ["static/index.html"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 100
