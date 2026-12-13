@@ -107,7 +107,7 @@ Each run prints counts and a completeness flag. If the portal caps its total (fo
 marked incomplete rather than silently claiming full coverage. Narrow the date window and
 rerun when a capped result needs reconciliation.
 
-The connector is manually invoked; no recurring scrape schedule is enabled.
+The connector is manually invoked; no recurring scrape schedule is enabled. The current browser UI does not yet trigger this Accela-specific connector directly; use the CLI or the manual GitHub Actions workflow. Review the sanitized 25-record sample before treating its heuristic trade matches as qualified leads.
 
 ## API surface
 

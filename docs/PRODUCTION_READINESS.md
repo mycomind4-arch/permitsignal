@@ -1,6 +1,6 @@
 # PermitSignal production-readiness record
 
-Last reviewed: 2026-12-12
+Last reviewed: 2026-12-13
 Canonical repository: `mycomind4-arch/permitsignal`
 
 ## Pass 1 — Repository and architecture audit
@@ -40,15 +40,17 @@ Canonical repository: `mycomind4-arch/permitsignal`
 - A production-mode API smoke test verifies public health, protected endpoints, valid/invalid API-key behavior, UI delivery, CSV export, and response security headers.
 - Ruff lint, Python compile, JavaScript syntax, package wheel build, dependency audit, and local Uvicorn production smoke tests pass.
 - Docker build and local container smoke tests remain required before release; they were blocked because the Docker daemon was not running.
-- The generic Humboldt manifest pilot was attempted on 2026-12-12 with a three-page per-source cap. All four initial URL requests timed out from the connected Mac; zero documents were processed and the run exited non-zero. This is an observed reachability failure from that network, not evidence that the official websites are down. The dedicated Accela connector has separate prior bounded validation recorded in `docs/ACCELA_HUMAN_REVIEW.md`; rerun its manual probe and integration workflows after this merge to reconfirm current availability.
+- The generic Humboldt manifest pilot was attempted on 2026-12-12 with a three-page per-source cap. All four initial URL requests timed out from the connected Mac; zero documents were processed and the run exited non-zero. This is an observed reachability failure from that network, not evidence that the official websites are down. The dedicated Accela connector is a separate integration and was successfully revalidated from GitHub Actions on 2026-12-13.
 - Docker CLI is installed, but the local Docker daemon was not running; the image build and container smoke test could not be completed. Docker Compose configuration validation passed.
 - A production-mode local Uvicorn smoke test passed: public health, missing-key rejection, valid-key access, root UI, CSV export, security headers, no wildcard CORS, and startup refusal without a production API key.
 - A version 0.3.0 Python wheel built successfully and includes the static dashboard asset; runtime resolution supports source checkouts, installed wheel data, and an explicit container path.
 - The production-mode Uvicorn smoke test passed after the Accela and CSV integration: health, dashboard delivery, missing/valid API-key behavior, CSV attachment response, security headers, and no wildcard CORS. Production startup without an API key correctly fails.
 - Document content hashes now include both title and extracted text. An existing database from version 0.2.x will treat previously stored documents as changed and reprocess them once.
 - A production host still needs TLS ingress, a persistent data volume, secret injection, backups, and network-level outbound egress restrictions. Application DNS checks alone cannot fully prevent DNS rebinding.
-- GitHub Actions on the pushed release commit passed on Python 3.11 and 3.12. The live Accela probe passed; the bounded seven-day integration retrieved 29 Building and 7 Planning/Administrative records with complete portal counts; the sanitized 25-record review sample was generated and uploaded successfully.
-- No Render PermitSignal service or managed database currently exists in the connected workspace. No production deployment has been created. No public deployment should be considered production-ready until source reachability, the container build, and those host controls are configured and verified.
+- GitHub Actions on the pushed release commit passed on Python 3.11 and 3.12. The live Accela probe passed; the bounded seven-day integration retrieved 29 Building and 7 Planning/Administrative records (36 total) with complete portal counts.
+- The sanitized 25-record review sample contains 18 Building and 7 Planning records. Eleven of the 25 have at least one heuristic trade match (six electrical, three roofing, two HVAC, one concrete, one excavation; records can match multiple trades); 14 have no trade match. This is an initial coverage observation, not a precision/recall result. A human still needs to review source evidence before these are treated as sales-qualified leads.
+- The replacement review artifact was checked for the names found in the earlier version, email/phone patterns, parcel identifiers, and a sample address; the earlier artifact was deleted. The public-repository pilot workflow was also changed to publish aggregate counts only.
+- No Render PermitSignal service or managed database currently exists in the connected workspace; the only existing web service is unrelated. No production deployment has been created. No public deployment should be considered production-ready until the container build, a persistent database volume, secret injection, TLS, backups, and network-level egress controls are configured and verified.
 
 ## Operational release gates
 
