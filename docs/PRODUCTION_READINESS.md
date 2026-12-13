@@ -60,3 +60,14 @@ Canonical repository: `mycomind4-arch/permitsignal`
 4. Terminate TLS at managed ingress and expose only the HTTPS endpoint.
 5. Configure encrypted database backups and test restore.
 6. Run the Humboldt pilot, review source failures and the first 25 opportunities, and confirm evidence quality with local users before activating additional county manifests.
+
+
+## Dashboard-triggered Humboldt Accela integration — 2026-12-13
+
+- Added an authenticated POST /v1/accela/run route that reuses the existing Humboldt connector and normalization pipeline.
+- The route accepts only the fixed building, planning, or both module choices; it does not accept arbitrary URLs or source hosts.
+- Date ranges are validated and capped at 366 days. The page limit is capped at 10 pages per module, and the shared ingestion lock prevents overlapping runs.
+- Each module run is recorded in run history; saved opportunities retain the existing evidence links and source facts. Responses expose counts and completeness, not record-level personal data.
+- The dashboard now includes a Humboldt Accela panel with module, date-range, and page-limit controls, plus completion/partial status and a link to saved opportunities.
+- Local verification after this change: Ruff passed; 75 tests passed; Python compilation and inline JavaScript syntax checks passed. The dashboard-triggered live route has not yet been exercised against the production portal from a hosted deployment.
+- The dashboard action is protected by the same API-key dependency as other /v1 endpoints. Production hosting remains a separate release gate; no production service has been deployed.

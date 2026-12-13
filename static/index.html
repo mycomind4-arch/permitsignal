@@ -400,6 +400,30 @@
           <h1 class="page-title">Dashboard</h1>
           <p class="page-subtitle">Overview of your local permit and bid intelligence pipeline.</p>
         </div>
+        <section class="card" style="margin-bottom:24px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">
+            <div>
+              <h2 style="font-size:17px;font-weight:650;margin-bottom:4px;">Humboldt County · Accela</h2>
+              <p style="font-size:13px;color:var(--text-muted);">Run the official public Building and Planning permit search. Results are saved to this workspace.</p>
+            </div>
+            <span class="badge badge-planning">Official public source</span>
+          </div>
+          <div class="form-grid" style="margin-top:16px;">
+            <div class="form-field"><label for="accelaModule">Records</label>
+              <select id="accelaModule"><option value="both">Building + Planning</option><option value="building">Building only</option><option value="planning">Planning only</option></select>
+            </div>
+            <div class="form-field"><label for="accelaStart">From</label><input type="date" id="accelaStart"></div>
+            <div class="form-field"><label for="accelaEnd">Through</label><input type="date" id="accelaEnd"></div>
+            <div class="form-field"><label for="accelaPages">Page limit (per module)</label>
+              <select id="accelaPages"><option value="5">5 pages</option><option value="10" selected>10 pages</option></select>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;">
+            <button class="btn btn-primary" id="accelaRunBtn" onclick="runAccela()">Run Humboldt Accela</button>
+            <span style="font-size:12px;color:var(--text-muted);">Bounded search · max 10 pages per module · one ingestion at a time</span>
+          </div>
+          <div id="accelaRunResult" aria-live="polite" style="margin-top:14px;"></div>
+        </section>
         <div id="dashboard-content">
           <div class="loading"><div class="spinner"></div><p style="margin-top:12px">Loading stats…</p></div>
         </div>
@@ -1029,6 +1053,79 @@
       }
     }
 
+    function navigateOpportunities() { navigate('opportunities'); }
+
+    // ─── Humboldt Accela direct run ───
+    function initializeAccelaDates() {
+      const today = new Date();
+      const start = new Date(today);
+      start.setDate(start.getDate() - 7);
+      const iso = value => {
+        const local = new Date(value.getTime() - value.getTimezoneOffset() * 60000);
+        return local.toISOString().slice(0, 10);
+      };
+      const startInput = document.getElementById('accelaStart');
+      const endInput = document.getElementById('accelaEnd');
+      if (startInput && !startInput.value) startInput.value = iso(start);
+      if (endInput && !endInput.value) endInput.value = iso(today);
+    }
+
+    async function runAccela() {
+      const button = document.getElementById('accelaRunBtn');
+      const resultBox = document.getElementById('accelaRunResult');
+      const startDate = document.getElementById('accelaStart').value;
+      const endDate = document.getElementById('accelaEnd').value;
+      if (!startDate || !endDate || startDate > endDate) {
+        resultBox.innerHTML = '<p style="color:var(--error);font-size:13px;">Choose a valid date range.</p>';
+        return;
+      }
+      const span = (Date.parse(endDate) - Date.parse(startDate)) / 86400000;
+      if (span > 366) {
+        resultBox.innerHTML = '<p style="color:var(--error);font-size:13px;">Date range cannot exceed 366 days.</p>';
+        return;
+      }
+      button.disabled = true;
+      button.textContent = 'Searching official portal…';
+      resultBox.innerHTML = '<p style="font-size:13px;color:var(--text-muted);">Contacting Humboldt County Accela. This may take a minute.</p>';
+      try {
+        const result = await apiJSON('/v1/accela/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            module: document.getElementById('accelaModule').value,
+            start_date: startDate, end_date: endDate,
+            max_pages: Number(document.getElementById('accelaPages').value)
+          })
+        });
+        const rows = result.results.map(item =>
+          '<div style="padding:10px 0;border-top:1px solid var(--border);"><strong>' +
+          escapeHtml(item.module) + '</strong><span style="color:var(--text-muted);font-size:12px;"> · ' +
+          item.pages_fetched + ' pages · ' + (item.complete ? 'complete' : 'partial / unverified') +
+          '</span><div style="font-size:13px;margin-top:3px;">' + item.records_parsed +
+          ' records parsed · ' + item.opportunities_saved + ' opportunities saved</div>' +
+          (item.errors.length ? '<div style="font-size:12px;color:var(--warning);">' +
+          item.errors.map(escapeHtml).join('; ') + '</div>' : '') + '</div>'
+        ).join('');
+        resultBox.innerHTML = '<div style="border:1px solid var(--border);border-radius:8px;padding:14px;background:var(--bg);">' +
+          '<div style="font-weight:650;">' + (result.complete ? 'Search complete' : 'Search finished · review completeness') +
+          '</div><div style="font-size:13px;color:var(--text-muted);">' +
+          escapeHtml(result.date_range.start) + ' through ' + escapeHtml(result.date_range.end) +
+          '</div><div style="display:flex;gap:24px;margin:10px 0;font-size:13px;"><span><strong>' +
+          result.records_parsed + '</strong> records</span><span><strong>' + result.opportunities_saved +
+          '</strong> saved</span></div>' + rows +
+          '<p style="font-size:12px;color:var(--text-muted);margin-top:10px;">Trade matches are heuristic leads, not verified bids. Review source records before acting.</p>' +
+          '<button class="btn btn-ghost btn-sm" style="margin-top:10px;" onclick="navigateOpportunities()">View saved opportunities</button></div>';
+        await Promise.all([loadDashboard(), loadOpportunities(), loadRuns(), loadSources()]);
+        showToast(result.opportunities_saved + ' Accela opportunities saved', 'success');
+      } catch (error) {
+        resultBox.innerHTML = '<p style="color:var(--error);font-size:13px;">Run failed: ' + escapeHtml(error.message) + '</p>';
+        showToast('Accela run failed', 'error');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Run Humboldt Accela';
+      }
+    }
+
     // ─── Init ───
     async function loadAllData() {
       loadDashboard();
@@ -1039,6 +1136,7 @@
       console.log('PermitSignal health:', data);
     }).catch(() => {});
 
+    initializeAccelaDates();
     loadDashboard();
   </script>
 </body>

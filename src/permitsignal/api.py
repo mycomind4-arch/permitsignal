@@ -1,5 +1,7 @@
 from contextlib import asynccontextmanager
 import asyncio
+from datetime import date, datetime, timedelta, timezone
+from uuid import uuid4
 import hmac
 import logging
 import os
@@ -7,16 +9,25 @@ from pathlib import Path
 import sys
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from .accela import record_to_opportunity, search_humboldt_module, source_for_module
 from .config import get_settings
 from .csv_export import opportunities_to_csv
 from .engines import engine_availability
 from .models import HealthResponse, IngestRequest, IngestResponse, SignalType, SourceSpec
 from .pipeline import IngestionPipeline
 from .store import Store
+
+
+class AccelaRunRequest(BaseModel):
+    module: str = Field(default="both", pattern=r"^(building|planning|both)$")
+    start_date: date | None = None
+    end_date: date | None = None
+    max_pages: int = Field(default=10, ge=1, le=10)
 
 
 logger = logging.getLogger("permitsignal.api")
@@ -105,6 +116,80 @@ async def ingest(request: IngestRequest) -> IngestResponse:
     except Exception as exc:
         logger.error("Ingestion request failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Ingestion failed. Check the run log for details.") from None
+
+
+@app.post("/v1/accela/run", dependencies=[Depends(require_api_key)])
+async def run_humboldt_accela(request: AccelaRunRequest) -> dict:
+    """Run the fixed Humboldt Accela public connector with strict page/module bounds."""
+    start_date = request.start_date or (date.today() - timedelta(days=7))
+    end_date = request.end_date or date.today()
+    if start_date > end_date:
+        raise HTTPException(status_code=422, detail="start_date must be on or before end_date")
+    if (end_date - start_date).days > 366:
+        raise HTTPException(status_code=422, detail="Date range cannot exceed 366 days")
+    modules = (
+        ["Building", "Planning and Administrative Permits"]
+        if request.module == "both"
+        else ["Building" if request.module == "building" else "Planning and Administrative Permits"]
+    )
+    if ingestion_lock.locked():
+        raise HTTPException(
+            status_code=429, detail="An ingestion is already running. Try again shortly."
+        )
+
+    results = []
+    async with ingestion_lock:
+        for module in modules:
+            source = source_for_module(module)
+            run_id = uuid4().hex
+            await store.save_source(source)
+            await store.start_run(run_id, source.id, datetime.now(timezone.utc).isoformat())
+            try:
+                records, summary = await search_humboldt_module(
+                    module, start_date, end_date, max_pages=request.max_pages
+                )
+                for record in records:
+                    await store.save_opportunity(record_to_opportunity(record, source))
+                run_errors = (
+                    []
+                    if summary.get("complete")
+                    else ["Result completeness was not verified within the configured page limit."]
+                )
+                await store.finish_run(run_id, len(records), len(records), run_errors)
+                results.append(
+                    {
+                        "module": module,
+                        "records_parsed": len(records),
+                        "opportunities_saved": len(records),
+                        "portal_total": summary.get("portal_total"),
+                        "pages_fetched": summary.get("pages_fetched", 0),
+                        "complete": bool(summary.get("complete")),
+                        "errors": run_errors,
+                    }
+                )
+            except Exception as exc:
+                error_code = type(exc).__name__
+                logger.warning("Accela module run failed (%s)", error_code)
+                await store.finish_run(run_id, 0, 0, [error_code])
+                results.append(
+                    {
+                        "module": module,
+                        "records_parsed": 0,
+                        "opportunities_saved": 0,
+                        "pages_fetched": 0,
+                        "complete": False,
+                        "errors": [error_code],
+                    }
+                )
+    return {
+        "jurisdiction": "Humboldt County, California",
+        "date_range": {"start": start_date.isoformat(), "end": end_date.isoformat()},
+        "max_pages_per_module": request.max_pages,
+        "results": results,
+        "records_parsed": sum(item["records_parsed"] for item in results),
+        "opportunities_saved": sum(item["opportunities_saved"] for item in results),
+        "complete": all(item["complete"] for item in results),
+    }
 
 
 @app.get("/v1/opportunities", dependencies=[Depends(require_api_key)])
