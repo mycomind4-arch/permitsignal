@@ -1,0 +1,28 @@
+name: Humboldt Accela Human Review Sample
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PermitSignal
+        run: pip install .
+      - name: Build bounded review sample
+        run: python scripts/build_accela_review_sample.py --days 7 --limit 25
+      - name: Upload sanitized review sample
+        uses: actions/upload-artifact@v4
+        with:
+          name: humboldt-accela-review-sample
+          path: accela-review-sample.json
+          if-no-files-found: error
+          retention-days: 7

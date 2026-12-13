@@ -1,26 +1,43 @@
-# LLM guidance — permitsignal
+# LLM guidance — PermitSignal
 
-## Purpose and current boundaries
-Permit and bid intelligence from approved public sources, with evidence-linked opportunities and change monitoring. Docker/FastAPI/SQLite; start with README.md, sources/humboldt-county.json, source security rules, and tests. Run `cp .env.example .env && docker compose up --build`; inspect API docs at /docs. Do not fabricate opportunities; scanned OCR remains disabled until confidence and review gates exist.
+## Product north star
+**PermitSignal sees opportunity before it becomes obvious — from first proposal to finished project.**
 
-## Read first
-- `README.md`, then any linked product, architecture, security, privacy, and deployment documents.
-- Inspect package manifests, source entry points, migrations, tests, and CI before changing code.
-- Treat README claims as orientation, not proof that a feature currently works.
+The initial commercial wedge is helping contractors find relevant work earlier with less research effort. Start with a Humboldt County, California pilot and one focused contractor segment; expand to broader California coverage only after the pilot demonstrates source reliability, extraction quality, and real customer usefulness. The long-term vision is a construction-development intelligence platform for contractors, suppliers, developers, investors, design firms, and other businesses.
+
+## Mandatory product documentation
+Read `docs/PRODUCT_VISION.md` before proposing features, changing scope, or making architectural decisions. It is the strategic source of truth for:
+- Target customer and initial market
+- Early development lifecycle discovery
+- Evidence-backed opportunity intelligence and trade matching
+- Product capability map and differentiators
+- Interface principles and monetization hypotheses
+- Phased roadmap, release gates, and non-negotiable integrity rules
+- Development guardrails and immediate next work
+
+Also read `README.md`, `PRODUCTION_READINESS.md`, `sources/humboldt-county.json`, source security rules, and relevant tests. Product-vision roadmap items are proposals unless explicitly marked implemented and verified in code. If product vision, implementation, and release-readiness status differ, report the discrepancy; never present planned work as existing functionality.
+
+## Purpose and current technical boundaries
+Permit and bid intelligence from approved public sources, with evidence-linked opportunities and change monitoring. The existing foundation is Python/FastAPI/SQLite with Docker, source manifests, extraction, a CLI, and tests. Start by inspecting the actual code and tests. Do not fabricate opportunities; scanned OCR remains disabled until confidence and review gates exist.
 
 ## Required working method
-1. Identify the smallest user-facing workflow and trace it end to end.
-2. Reuse existing infrastructure and established project patterns; avoid speculative services and unnecessary dependencies.
-3. Keep source evidence, user data, and derived inferences distinguishable.
-4. Validate input, authorization, retention, and error paths at the relevant trust boundaries.
-5. Run the narrow relevant tests first, then documented full checks and production build when feasible.
-6. Summarize changed files and exact test outcomes; state unverified behavior plainly.
+1. Preserve the existing application and inspect the active branch, architecture, and working tree before changing code. Do not rebuild from scratch or discard existing components.
+2. Follow the smallest validated Phase 1 workflow. Prioritize early discovery, evidence quality, contractor relevance, and pilot learning.
+3. Keep the initial pilot focused on Humboldt County and a single contractor segment. Do not expand geography or build speculative features before the Phase 1 exit gate.
+4. Reuse existing infrastructure and established project patterns; avoid speculative services and unnecessary dependencies.
+5. Keep public-source facts, extracted facts, and AI inferences distinguishable. Every consequential fact should be traceable to source evidence.
+6. Validate input, authorization, retention, tenant boundaries, and error paths at the relevant trust boundaries.
+7. Run the narrow relevant tests first, then documented full checks and production build when feasible.
+8. Summarize changed files and exact test outcomes; state unverified behavior plainly. Never claim a crawl, feature, integration, commit, push, or deployment succeeded without evidence.
 
 ## Safety and integrity
 - Do not fabricate data, sources, records, integrations, compliance, or production readiness.
 - Keep secrets out of source control; use documented environment variables and safe examples.
-- Preserve data provenance, tenant boundaries, exportability, and auditability.
-- Human review is required before consequential legal, financial, public-sector, or external actions.
+- Preserve data provenance, user data boundaries, exportability, and auditability.
+- Do not represent heuristic confidence as a calibrated probability.
+- Show missing data, conflicting sources, stale records, and crawl failures honestly.
+- Respect source terms, access controls, privacy, retention, and applicable laws.
+- Require human verification before consequential legal, financial, public-sector, or external actions.
 
 ## Instruction precedence
 Follow project-specific `AGENTS.md`, architecture decisions, security policies, and code contracts. This file supplements rather than replaces them. If docs and code disagree, report the discrepancy and verify before proceeding.

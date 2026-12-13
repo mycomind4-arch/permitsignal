@@ -1,14 +1,15 @@
 from contextlib import asynccontextmanager
 import asyncio
 import csv
-import io
 import hmac
+import io
 import logging
 import os
 from pathlib import Path
 import sys
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -39,6 +40,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-API-Key"],
+        allow_credentials=False,
+        max_age=600,
+    )
+
 
 @app.middleware("http")
 async def security_headers(request, call_next):
@@ -47,6 +58,8 @@ async def security_headers(request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if settings.production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if request.url.path.startswith("/v1/"):
         response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
@@ -92,13 +105,7 @@ async def ingest(request: IngestRequest) -> IngestResponse:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         logger.error("Ingestion request failed (%s)", type(exc).__name__)
-        raise HTTPException(status_code=502, detail="Ingestion failed. Check the run log for details.") from exc
-
-
-def _csv_safe(value):
-    if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
-        return "'" + value
-    return value
+        raise HTTPException(status_code=502, detail="Ingestion failed. Check the run log for details.") from None
 
 
 @app.get("/v1/opportunities", dependencies=[Depends(require_api_key)])
@@ -117,18 +124,29 @@ async def opportunity_export(limit: int = Query(default=500, ge=1, le=5000)) -> 
     items = await store.list_opportunities(limit)
     fields = [
         "id", "jurisdiction", "signal_type", "title", "project_name", "address",
-        "applicant", "developer", "architect", "contractor", "project_value", "units",
-        "square_feet", "deadline", "phase", "confidence", "evidence_url", "last_seen_at",
+        "applicant", "developer", "architect", "contractor", "external_record_id",
+        "raw_record_status", "record_type", "source_system", "filed_date", "expiration_date",
+        "parcel_number", "project_value", "units", "square_feet", "deadline", "phase",
+        "confidence", "evidence_url", "last_seen_at",
     ]
-    stream = io.StringIO()
+    stream = io.StringIO(newline="")
     writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore")
     writer.writeheader()
     writer.writerows({key: _csv_safe(value) for key, value in item.items()} for item in items)
     return Response(
         stream.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="permitsignal-opportunities.csv"', "Cache-Control": "no-store"},
+        headers={"Content-Disposition": 'attachment; filename="permitsignal-opportunities.csv"'},
     )
+
+
+def _csv_safe(value):
+    if isinstance(value, str) and (value.startswith(("\t", "\r", "\n")) or value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@"))):
+        return "'" + value
+    return value
+
+
+_safe_csv_value = _csv_safe
 
 
 @app.get("/v1/runs", dependencies=[Depends(require_api_key)])

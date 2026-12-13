@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 import os
+from urllib.parse import urlsplit
 
 
 def _integer(name: str, default: int, minimum: int = 1) -> int:
@@ -14,6 +15,34 @@ def _integer(name: str, default: int, minimum: int = 1) -> int:
     return value
 
 
+def _cors_origins(raw: str, production: bool) -> tuple[str, ...]:
+    origins = tuple(sorted({item.strip().rstrip("/") for item in raw.split(",") if item.strip()}))
+    for origin in origins:
+        if origin == "*":
+            if production:
+                raise RuntimeError("Wildcard CORS is not allowed in production")
+            continue
+        try:
+            parsed = urlsplit(origin)
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError(f"Invalid CORS origin: {origin}") from exc
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.path not in {"", "/"}
+            or parsed.query
+            or parsed.fragment
+            or parsed.username
+            or parsed.password
+            or (port is not None and not 1 <= port <= 65535)
+        ):
+            raise ValueError(f"Invalid CORS origin: {origin}")
+        if production and parsed.scheme != "https":
+            raise RuntimeError("Production CORS origins must use HTTPS")
+    return origins
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     env: str
@@ -24,6 +53,7 @@ class Settings:
     max_pages_per_run: int
     max_download_bytes: int
     log_level: str
+    cors_origins: tuple[str, ...] = ()
 
     @property
     def production(self) -> bool:
@@ -62,4 +92,5 @@ def get_settings() -> Settings:
         max_pages_per_run=_integer("PERMITSIGNAL_MAX_PAGES_PER_RUN", 25),
         max_download_bytes=_integer("PERMITSIGNAL_MAX_DOWNLOAD_BYTES", 25 * 1024 * 1024, 1024),
         log_level=log_level,
+        cors_origins=_cors_origins(os.getenv("PERMITSIGNAL_CORS_ORIGINS", ""), env == "production"),
     )
