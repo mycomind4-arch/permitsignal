@@ -16,14 +16,14 @@ python scripts/build_accela_review_sample.py --days 7 --limit 25
 
 ## Data minimization
 
-The sample excludes applicant/owner fields, parcel numbers, and full addresses. Email addresses, phone numbers, address patterns, parcel identifiers, and labeled party fields in text excerpts are redacted. It includes the public record reference and evidence URL so each classification can be checked against its source.
+The sample excludes applicant/owner fields, parcel numbers, full addresses, and free-text project titles/descriptions because titles can contain individual names. It includes structured record type/status, trade matches, public record reference, and evidence URL so each classification can be checked against its source.
 
 ## Review checklist
 
 For each sampled record, assess:
 
 1. Is this a genuine development, construction, permit, or planning opportunity?
-2. Does the title/description accurately represent the source record?
+2. Does the public source title/description accurately support the record classification?
 3. Is the Building vs Planning module classification correct?
 4. Are the suggested trades supported by the text, or are they false positives?
 5. Is the source status represented faithfully?

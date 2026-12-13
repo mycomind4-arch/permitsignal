@@ -55,8 +55,8 @@ async def main() -> int:
                 "record_type": safe_text(record.record_type, 160),
                 "filed_date": record.opened_date,
                 "status": safe_text(record.status, 100),
-                "project_title": safe_text(record.project_name or opportunity.title, 180),
-                "description": safe_text(record.description, 420),
+                "project_title": "Withheld in review artifact; inspect public source.",
+                "description": None,
                 "matched_trades": opportunity.relevant_trades,
                 "matched_keywords": opportunity.matched_keywords,
                 "evidence_url": record.detail_url,
@@ -70,7 +70,7 @@ async def main() -> int:
         "sample_count": min(args.limit, len(sample)),
         "coverage": coverage,
         "records": sample[:args.limit],
-        "privacy_note": "Applicant/owner fields, parcel numbers, and full addresses are excluded. Email addresses and phone numbers in text excerpts are redacted.",
+        "privacy_note": "Free-text project titles and descriptions are withheld because public record titles can contain individual names. Applicant/owner fields, parcel numbers, and full addresses are excluded. Only structured record metadata, trade matches, record reference, and public evidence URL are included.",
         "review_note": "This is a review sample, not a completeness claim. Check relevance and trade labels against each public evidence page.",
     }
     Path(args.output).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

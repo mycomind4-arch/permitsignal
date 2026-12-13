@@ -224,3 +224,13 @@ def test_review_sample_redacts_contact_addresses_and_parcel_identifiers():
     assert "Jane Doe" not in cleaned
     assert "707-555-0101" not in cleaned
     assert "jane@example.com" not in cleaned
+
+
+def test_review_artifact_withholds_free_text_titles_and_descriptions():
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_accela_review_sample.py"
+    source = script.read_text(encoding="utf-8")
+    assert '"project_title": "Withheld in review artifact; inspect public source."' in source
+    assert '"description": None' in source
+    assert '"privacy_note": "Free-text project titles and descriptions are withheld' in source
