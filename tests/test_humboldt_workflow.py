@@ -21,7 +21,9 @@ def test_humboldt_pilot_preserves_evidence_but_fails_visibly() -> None:
     text = workflow_text()
 
     assert "|| true" not in text
-    assert "PIPESTATUS[0]" in text
+    assert 'status=$?' in text
+    assert 'private-ingestion.log' in text
+    assert 'Raw output is not published' in text
     assert "if: always()" in text
     assert "actions/upload-artifact@v4" in text
     assert "Enforce ingestion result" in text

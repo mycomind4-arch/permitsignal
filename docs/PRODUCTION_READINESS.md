@@ -21,7 +21,8 @@ Canonical repository: `mycomind4-arch/permitsignal`
 - Added browser security headers and no-store API responses.
 - API keys are held in session storage rather than persistent local storage.
 - The Accela connector is restricted to Humboldt's official HTTPS portal and agency path, follows bounded public Building/Planning searches, checks pagination completeness, and preserves source record identifiers/status/evidence.
-- The manual human-review sample excludes structured address/parcel fields and redacts emails, phone numbers, address patterns, parcel identifiers, and labeled party fields from excerpts.
+- The manual human-review sample withholds free-text project titles and descriptions, excludes structured address/parcel fields, and publishes only record metadata, trade matches, and public evidence links. The earlier sample artifact containing individual names was deleted; the replacement artifact was checked for those names and contact/address patterns.
+- The public-repository pilot evidence workflow now publishes aggregate counts only; raw ingestion logs and record-level JSON/CSV are not uploaded.
 - Escaped source-derived UI values, removed JSON-in-inline-event-handler rendering, and restricted evidence links to HTTP(S).
 - CSV exports neutralize spreadsheet formula prefixes and download with an attachment header.
 - Download bodies are streamed and bounded before full buffering; content length is checked early.
@@ -35,18 +36,19 @@ Canonical repository: `mycomind4-arch/permitsignal`
 ## Pass 3 — Release verification
 
 - Python 3.11 isolated environment created in `.venv` (ignored by Git).
-- 70 unit and regression tests pass locally on Python 3.11, including Accela navigation, record parsing, privacy redaction, CSV formula safety, CORS validation, and static-asset resolution.
+- 71 unit and regression tests pass locally on Python 3.11, including Accela navigation, record parsing, privacy redaction, CSV formula safety, CORS validation, and static-asset resolution.
 - A production-mode API smoke test verifies public health, protected endpoints, valid/invalid API-key behavior, UI delivery, CSV export, and response security headers.
 - Ruff lint, Python compile, JavaScript syntax, package wheel build, dependency audit, and local Uvicorn production smoke tests pass.
 - Docker build and local container smoke tests remain required before release; they were blocked because the Docker daemon was not running.
 - The generic Humboldt manifest pilot was attempted on 2026-12-12 with a three-page per-source cap. All four initial URL requests timed out from the connected Mac; zero documents were processed and the run exited non-zero. This is an observed reachability failure from that network, not evidence that the official websites are down. The dedicated Accela connector has separate prior bounded validation recorded in `docs/ACCELA_HUMAN_REVIEW.md`; rerun its manual probe and integration workflows after this merge to reconfirm current availability.
-- Docker CLI is installed, but the local Docker daemon was not running; the image build and container smoke test could not be completed.
+- Docker CLI is installed, but the local Docker daemon was not running; the image build and container smoke test could not be completed. Docker Compose configuration validation passed.
 - A production-mode local Uvicorn smoke test passed: public health, missing-key rejection, valid-key access, root UI, CSV export, security headers, no wildcard CORS, and startup refusal without a production API key.
 - A version 0.3.0 Python wheel built successfully and includes the static dashboard asset; runtime resolution supports source checkouts, installed wheel data, and an explicit container path.
 - The production-mode Uvicorn smoke test passed after the Accela and CSV integration: health, dashboard delivery, missing/valid API-key behavior, CSV attachment response, security headers, and no wildcard CORS. Production startup without an API key correctly fails.
 - Document content hashes now include both title and extracted text. An existing database from version 0.2.x will treat previously stored documents as changed and reprocess them once.
 - A production host still needs TLS ingress, a persistent data volume, secret injection, backups, and network-level outbound egress restrictions. Application DNS checks alone cannot fully prevent DNS rebinding.
-- No public deployment should be considered production-ready until source reachability, the container build, and those host controls are configured and verified.
+- GitHub Actions on the pushed release commit passed on Python 3.11 and 3.12. The live Accela probe passed; the bounded seven-day integration retrieved 29 Building and 7 Planning/Administrative records with complete portal counts; the sanitized 25-record review sample was generated and uploaded successfully.
+- No Render PermitSignal service or managed database currently exists in the connected workspace. No production deployment has been created. No public deployment should be considered production-ready until source reachability, the container build, and those host controls are configured and verified.
 
 ## Operational release gates
 

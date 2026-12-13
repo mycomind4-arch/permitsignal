@@ -46,11 +46,15 @@ def test_csv_export_neutralizes_scraped_formula_cells() -> None:
     assert row["address"].startswith("'\t=cmd")
     assert row["project_value"] == "-250000"
 
-def test_humboldt_live_run_artifact_uses_safe_csv_serializer() -> None:
+def test_humboldt_live_run_artifact_publishes_aggregate_data_only() -> None:
     workflow = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "humboldt-live-run.yml"
     content = workflow.read_text(encoding="utf-8")
 
-    assert "from permitsignal.csv_export import opportunities_to_csv" in content
-    assert "opportunities_to_csv(opps, fields)" in content
-    assert "csv.DictWriter" not in content
-
+    assert '"opportunity_count": stats["opportunities"]' in content
+    assert '"document_count": stats["documents"]' in content
+    assert '"privacy_note": "Aggregate counts only.' in content
+    assert "opportunities.json" not in content
+    assert "runs.json" not in content
+    assert "opportunities.csv" not in content
+    assert "private-ingestion.log" in content
+    assert "path: evidence/pilot-summary.json" in content

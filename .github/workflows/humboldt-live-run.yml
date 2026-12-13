@@ -41,63 +41,55 @@ jobs:
             command+=(--force)
           fi
 
-          "${command[@]}" 2>&1 | tee evidence/ingestion.log
-          status=${PIPESTATUS[0]}
+          "${command[@]}" > evidence/private-ingestion.log 2>&1
+          status=$?
           echo "exit_code=$status" >> "$GITHUB_OUTPUT"
           echo "INGEST_EXIT_CODE=$status" >> "$GITHUB_ENV"
+          echo "Ingestion process completed with exit code $status. Raw output is not published."
           exit 0
 
-      - name: Export results as JSON and CSV
+      - name: Export aggregate-only pilot summary
         if: always()
         run: |
-          python -c "
-          import asyncio, json, os
-          from permitsignal.csv_export import opportunities_to_csv
+          python - <<'PYCODE'
+          import asyncio
+          import json
+          import os
           from permitsignal.config import get_settings
           from permitsignal.store import Store
 
           async def main():
-              settings = get_settings()
-              store = Store(settings.database_path)
+              store = Store(get_settings().database_path)
               await store.initialize()
-              opps = await store.list_opportunities(limit=1000)
-              runs = await store.list_runs(limit=100)
-              exit_code = int(os.environ.get('INGEST_EXIT_CODE', '1'))
-
-              with open('evidence/opportunities.json', 'w') as f:
-                  json.dump(opps, f, indent=2)
-              with open('evidence/runs.json', 'w') as f:
-                  json.dump(runs, f, indent=2)
-              with open('evidence/pilot-summary.json', 'w') as f:
-                  json.dump({
-                      'jurisdiction': 'Humboldt County, California',
-                      'manifest': 'sources/humboldt-county.json',
-                      'ingestion_exit_code': exit_code,
-                      'status': 'complete' if exit_code == 0 else 'failed',
-                      'opportunity_count': len(opps),
-                      'run_count': len(runs),
-                  }, f, indent=2)
-
-              fields = [
-                  'id','jurisdiction','signal_type','title','project_name','address',
-                  'applicant','developer','architect','contractor','project_value','units',
-                  'square_feet','deadline','phase','confidence','evidence_url','last_seen_at'
-              ]
-              with open('evidence/opportunities.csv', 'w', encoding='utf-8', newline='') as f:
-                  f.write(opportunities_to_csv(opps, fields))
-
-              print(f'Exported {len(opps)} opportunities and {len(runs)} runs')
+              stats = await store.stats()
+              exit_code = int(os.environ.get("INGEST_EXIT_CODE", "1"))
+              summary = {
+                  "jurisdiction": "Humboldt County, California",
+                  "manifest": "sources/humboldt-county.json",
+                  "ingestion_exit_code": exit_code,
+                  "status": "complete" if exit_code == 0 else "failed",
+                  "source_count": stats["sources"],
+                  "document_count": stats["documents"],
+                  "opportunity_count": stats["opportunities"],
+                  "run_count": stats["runs"],
+                  "opportunities_by_type": stats["by_type"],
+                  "privacy_note": "Aggregate counts only. Record titles, descriptions, contact details, addresses, and raw ingestion logs are not published.",
+              }
+              with open("evidence/pilot-summary.json", "w", encoding="utf-8") as output:
+                  json.dump(summary, output, indent=2)
+              print(json.dumps(summary, indent=2))
 
           asyncio.run(main())
-          "
+          PYCODE
 
       - name: Upload evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: humboldt-pilot-evidence-${{ github.run_id }}
-          path: evidence/
-          retention-days: 30
+          path: evidence/pilot-summary.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Enforce ingestion result
         if: always()
